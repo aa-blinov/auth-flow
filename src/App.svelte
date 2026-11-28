@@ -696,7 +696,7 @@
                 <span class="shrink-0 text-ink-faint">{step.num}</span>
                 <span class="truncate">{step.title}</span>
               </span>
-              <span class="shrink-0 text-[11px] {step.done ? 'text-good-text' : 'text-ink-faint'}">
+              <span class="shrink-0 text-[11px] {step.done ? 'text-success-text' : 'text-ink-faint'}">
                 {step.done ? '[✓]' : '[ ]'}
               </span>
             </button>
@@ -775,7 +775,7 @@
           >
             <span>{step.num}</span>
             {#if step.done}
-              <span class="text-good-text">✓</span>
+              <span class="text-success-text">✓</span>
             {/if}
           </button>
         {/each}
@@ -940,7 +940,7 @@
               {#if verifyResult}
                 <div class="rounded-ui border p-3 text-xs {verifyResult.ok ? 'border-line bg-canvas' : 'border-danger bg-canvas'}">
                   <div class="mb-2 flex items-center justify-between">
-                    <span class="font-semibold {verifyResult.ok ? 'text-good-text' : 'text-danger-text'}">
+                    <span class="font-semibold {verifyResult.ok ? 'text-success-text' : 'text-danger-text'}">
                       {verifyResult.ok ? '200 OK / PKCE VERIFIED' : '400 INVALID_GRANT'}
                     </span>
                     <Badge tone={verifyResult.ok ? 'success' : 'danger'}>
@@ -1006,7 +1006,7 @@
                 <Button variant="primary" size="sm" on:click={runM2mToken}>Issue M2M Token</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 text-good-text font-semibold">200 OK / Bearer Token Issued</div>
+                  <div class="mb-1 text-success-text font-semibold">200 OK / Bearer Token Issued</div>
                   <div class="break-all text-ink">{m2mToken}</div>
                 </div>
                 <div class="flex justify-between">
@@ -1027,7 +1027,7 @@
                 <Button variant="primary" size="sm" on:click={callM2mApi}>Call API with Bearer Token</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 text-good-text font-semibold">Response / 200 OK</div>
+                  <div class="mb-1 text-success-text font-semibold">Response / 200 OK</div>
                   <pre class="whitespace-pre-wrap text-ink-soft">{m2mApiResponse}</pre>
                 </div>
               {/if}
@@ -1049,7 +1049,7 @@
               </div>
               {#if deviceCode}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 text-good-text font-semibold">Response / 200 OK</div>
+                  <div class="mb-1 text-success-text font-semibold">Response / 200 OK</div>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ device_code: deviceCode, user_code: userCode, verification_uri: 'https://auth.example.com/device', interval: 5 }, null, 2)}</pre>
                 </div>
               {/if}
@@ -1092,7 +1092,7 @@
                 <Button variant="primary" size="sm" on:click={pollDeviceToken}>Poll Token</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 text-good-text font-semibold">200 OK / Device Authorized</div>
+                  <div class="mb-1 text-success-text font-semibold">200 OK / Device Authorized</div>
                   <div class="break-all text-ink">{deviceToken}</div>
                 </div>
               {/if}
@@ -1113,7 +1113,7 @@
 Authorization: Bearer eyJhbGciOi...expired</pre>
               </div>
               <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                <div class="mb-1 font-semibold text-warn-text">Response / 401 Unauthorized</div>
+                <div class="mb-1 font-semibold text-warning-text">Response / 401 Unauthorized</div>
                 <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ error: 'invalid_token', error_description: 'access_token expired; use refresh_token_v1' }, null, 2)}</pre>
               </div>
               <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
@@ -1149,7 +1149,7 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
                   <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{refreshCurl}</pre>
                 </div>
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK (v1 invalidated)</div>
+                  <div class="mb-1 font-semibold text-success-text">Response / 200 OK (v1 invalidated)</div>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ token_type: 'Bearer', access_token: refreshAccessV2, refresh_token: refreshTokenV2, rotated_from: refreshTokenV1 + ' (burned)' }, null, 2)}</pre>
                 </div>
                 <div class="flex justify-between">
@@ -1171,13 +1171,13 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
                   : `curl -sS "https://api.example.com/v1/data" \\\n  -H "Authorization: Bearer ${refreshAccessV2 || '<access_token_v2>'}"`}</pre>
               </div>
               {#if refreshReuseRevoked}
-                <div class="rounded-ui border border-bad-text bg-canvas p-3 text-xs">
-                  <div class="mb-1 font-semibold text-bad-text">Response / 400 invalid_grant — Token Reuse Detected!</div>
+                <div class="rounded-ui border border-danger bg-canvas p-3 text-xs">
+                  <div class="mb-1 font-semibold text-danger-text">Response / 400 invalid_grant — Token Reuse Detected!</div>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ error: 'invalid_grant', reason: 'refresh_token_v1 already used; entire token family (v1 & v2) revoked' }, null, 2)}</pre>
                 </div>
               {:else if refreshApiResponse}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK</div>
+                  <div class="mb-1 font-semibold text-success-text">Response / 200 OK</div>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{refreshApiResponse}</pre>
                 </div>
               {:else}
@@ -1232,7 +1232,7 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
               </div>
               {#if bffCookie}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 font-semibold text-good-text">Response to Browser / 302 + Set-Cookie</div>
+                  <div class="mb-1 font-semibold text-success-text">Response to Browser / 302 + Set-Cookie</div>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">Set-Cookie: {bffCookie}</pre>
                 </div>
                 <div class="flex justify-between">
@@ -1253,7 +1253,7 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
               </div>
               {#if bffApiResponse}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK (BFF attached Bearer token)</div>
+                  <div class="mb-1 font-semibold text-success-text">Response / 200 OK (BFF attached Bearer token)</div>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{bffApiResponse}</pre>
                 </div>
               {:else}
@@ -1304,7 +1304,7 @@ Authorization: Bearer {exchangeSubjectToken}</pre>
                 <Button variant="primary" size="sm" on:click={runRfc8693Exchange}>Exchange at STS</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK (Downscoped JWT)</div>
+                  <div class="mb-1 font-semibold text-success-text">Response / 200 OK (Downscoped JWT)</div>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ issued_token_type: 'urn:ietf:params:oauth:token-type:access_token', token_type: 'Bearer', access_token: exchangeOutToken, decoded_claims: { sub: 'usr_9481a', aud: 'billing-api', scope: 'billing:read', act: { sub: 'service-a-orders' } } }, null, 2)}</pre>
                 </div>
                 <div class="flex justify-between">
@@ -1323,7 +1323,7 @@ Authorization: Bearer {exchangeSubjectToken}</pre>
               </div>
               {#if exchangeApiResponse}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK (aud=billing-api verified)</div>
+                  <div class="mb-1 font-semibold text-success-text">Response / 200 OK (aud=billing-api verified)</div>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{exchangeApiResponse}</pre>
                 </div>
               {:else}

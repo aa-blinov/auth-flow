@@ -116,7 +116,7 @@
                   ? 'border-ink-soft bg-surface text-ink font-semibold'
                   : 'border-line bg-canvas text-ink-faint'}"
               >
-                <span class="shrink-0 text-[10px] {isActive ? 'animate-pulse text-ink' : isDone ? 'text-good-text' : 'text-ink-faint'}">
+                <span class="shrink-0 text-[10px] {isActive ? 'animate-pulse text-ink' : isDone ? 'text-success-text' : 'text-ink-faint'}">
                   {isActive ? '▶' : isDone ? '✓' : '○'} 0{idx + 1}
                 </span>
                 <span class="truncate">{edge.label}</span>
@@ -149,7 +149,7 @@
                     ? 'border-ink-soft bg-surface text-ink'
                     : 'border-line bg-canvas text-ink-faint'}"
                 >
-                  <span class="shrink-0 {isActive ? 'text-ink' : isDone ? 'text-good-text' : 'text-ink-faint'}">
+                  <span class="shrink-0 {isActive ? 'text-ink' : isDone ? 'text-success-text' : 'text-ink-faint'}">
                     {isActive ? '▶' : isDone ? '✓' : '○'} 0{idx + 1}
                   </span>
                   <span class="ml-1 truncate">{edge.label}</span>
