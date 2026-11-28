@@ -104,21 +104,22 @@
               class="relative col-span-3 flex items-center"
               style="padding-left: calc({leftCol * 33.333}% + 16.666% - 4px); padding-right: calc({(2 - rightCol) * 33.333}% + 16.666% - 4px);"
             >
-              {#if isActive && !goRight}
-                <span class="shrink-0 leading-none text-ink">◀</span>
-              {/if}
+              <span
+                aria-hidden="true"
+                class="shrink-0 leading-none transition-opacity duration-fast {isActive && !goRight ? 'text-ink opacity-100' : 'opacity-0'}"
+              >◀</span>
 
               <div class="relative flex flex-1 items-center">
-                <div class="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 transition-colors duration-fast {isActive ? 'bg-ink' : isDone ? 'bg-ink-soft/60' : 'bg-line'}"></div>
+                <div class="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 transition-colors duration-fast {isActive ? 'bg-ink' : isDone ? 'bg-ink-soft opacity-50' : 'bg-line'}"></div>
                 {#if isActive}
                   <span
                     aria-hidden="true"
-                    class="pointer-events-none absolute top-1/2 z-20 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-ink {goRight ? 'flow-packet-right' : 'flow-packet-left'}"
+                    class="pointer-events-none absolute top-1/2 z-[5] h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-ink {goRight ? 'flow-packet-right' : 'flow-packet-left'}"
                   ></span>
                 {/if}
                 <div
-                  class="relative z-10 mx-auto whitespace-nowrap rounded-ui border px-2 py-0.5 text-[10px] transition-colors duration-fast {isActive
-                    ? 'border-ink-soft bg-surface text-ink font-semibold'
+                  class="relative z-10 mx-auto whitespace-nowrap rounded-ui border px-2 py-0.5 text-[10px] font-medium transition-colors duration-fast {isActive
+                    ? 'border-ink-soft bg-surface text-ink'
                     : 'border-line bg-canvas text-ink-faint'}"
                 >
                   <span class="{isActive ? 'text-ink' : isDone ? 'text-good-text' : 'text-ink-faint'}">
@@ -128,9 +129,10 @@
                 </div>
               </div>
 
-              {#if isActive && goRight}
-                <span class="shrink-0 leading-none text-ink">▶</span>
-              {/if}
+              <span
+                aria-hidden="true"
+                class="shrink-0 leading-none transition-opacity duration-fast {isActive && goRight ? 'text-ink opacity-100' : 'opacity-0'}"
+              >▶</span>
             </div>
           {/if}
         </div>
