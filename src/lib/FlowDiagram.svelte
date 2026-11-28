@@ -1,0 +1,128 @@
+<script>
+  export let protocolId = 'pkce';
+  export let activeStep = 0;
+  export let steps = [];
+  export let verified = false;
+
+  $: actors =
+    protocolId === 'pkce'
+      ? ['CLIENT', 'BROWSER', 'AUTH / TOKEN']
+      : protocolId === 'oidc'
+        ? ['RP / APP', 'BROWSER', 'OIDC PROVIDER']
+        : protocolId === 'client_creds'
+          ? ['BACKEND', 'AUTH SERVER', 'RESOURCE API']
+          : ['CLI / TV', 'AUTH SERVER', 'USER BROWSER'];
+
+  $: edges =
+    protocolId === 'pkce'
+      ? [
+          { from: 0, to: 0, label: 'gen verifier + S256(challenge)', note: 'secret stays local' },
+          { from: 0, to: 2, label: 'GET /authorize (challenge, state)', note: 'via browser' },
+          { from: 2, to: 0, label: '302 callback (code, state)', note: 'CSRF check' },
+          { from: 0, to: 2, label: 'POST /token (code + verifier)', note: verified ? '200 OK' : 'verify S256' }
+        ]
+      : protocolId === 'oidc'
+        ? [
+            { from: 0, to: 0, label: 'gen verifier, state, nonce', note: 'session bound' },
+            { from: 0, to: 2, label: 'GET /authorize (openid, nonce)', note: 'via browser' },
+            { from: 2, to: 0, label: '302 callback (code, state)', note: 'CSRF check' },
+            { from: 0, to: 2, label: 'POST /token -> access + id_token', note: verified ? 'JWT OK' : 'check nonce' }
+          ]
+        : protocolId === 'client_creds'
+          ? [
+              { from: 0, to: 0, label: 'load client_id + client_secret', note: 'server only' },
+              { from: 0, to: 1, label: 'POST /token (client_credentials)', note: 'Basic Auth' },
+              { from: 1, to: 0, label: '200 OK { access_token }', note: 'Bearer JWT' },
+              { from: 0, to: 2, label: 'GET /v1/data (Bearer token)', note: verified ? '200 OK' : 'protected' }
+            ]
+          : [
+              { from: 0, to: 1, label: 'POST /device/code', note: 'no browser' },
+              { from: 2, to: 1, label: 'user enters user_code & approves', note: '2nd device' },
+              { from: 0, to: 1, label: 'POST /token (poll device_code)', note: 'pending -> ok' },
+              { from: 1, to: 0, label: '200 OK { access + refresh }', note: verified ? 'authorized' : 'issued' }
+            ];
+</script>
+
+<div class="overflow-x-auto rounded-ui border border-line bg-canvas px-3 py-3 font-mono text-[11px]">
+  <div class="min-w-[480px]">
+    <!-- Actor boxes -->
+    <div class="grid grid-cols-3 gap-3">
+      {#each actors as actor}
+        <div class="flex flex-col items-center">
+          <div class="w-full max-w-[146px] rounded-ui border border-line bg-surface px-2 py-1.5 text-center font-semibold tracking-wider text-ink">
+            {actor}
+          </div>
+          <div class="h-3 w-px bg-line"></div>
+        </div>
+      {/each}
+    </div>
+
+    <!-- Sequence rows -->
+    <div class="relative space-y-2.5">
+      <!-- Vertical lifelines -->
+      <div class="pointer-events-none absolute inset-0 grid grid-cols-3 gap-3" aria-hidden="true">
+        <div class="flex justify-center"><div class="h-full w-px border-l border-dashed border-line"></div></div>
+        <div class="flex justify-center"><div class="h-full w-px border-l border-dashed border-line"></div></div>
+        <div class="flex justify-center"><div class="h-full w-px border-l border-dashed border-line"></div></div>
+      </div>
+
+      {#each edges as edge, idx}
+        {@const isActive = idx === activeStep}
+        {@const isDone = steps[idx]?.done}
+        {@const isSelf = edge.from === edge.to}
+        {@const leftCol = Math.min(edge.from, edge.to)}
+        {@const rightCol = Math.max(edge.from, edge.to)}
+        {@const goRight = edge.to > edge.from}
+
+        <div class="relative grid grid-cols-3 items-center gap-3 py-1">
+          {#if isSelf}
+            <!-- Self action on actor 0 -->
+            <div class="col-span-2 flex items-center pl-[16.666%]">
+              <div
+                class="flex w-full items-center gap-2 rounded-ui border px-2.5 py-1 transition-colors duration-fast {isActive
+                  ? 'border-ink-soft bg-surface text-ink font-semibold'
+                  : 'border-line bg-canvas text-ink-faint'}"
+              >
+                <span class="shrink-0 text-[10px] {isActive ? 'text-ink' : isDone ? 'text-good-text' : 'text-ink-faint'}">
+                  {isActive ? '▶' : isDone ? '✓' : '○'} 0{idx + 1}
+                </span>
+                <span class="truncate">{edge.label}</span>
+              </div>
+            </div>
+            <div class="text-right text-[10px] {isActive ? 'text-ink-soft' : 'text-ink-faint'}">
+              {edge.note}
+            </div>
+          {:else}
+            <!-- Arrow spanning between actor columns (16.67% to 50% or 83.33%) -->
+            <div
+              class="relative col-span-3 flex items-center"
+              style="padding-left: calc({leftCol * 33.333}% + 16.666% - 4px); padding-right: calc({(2 - rightCol) * 33.333}% + 16.666% - 4px);"
+            >
+              {#if !goRight}
+                <span class="shrink-0 leading-none {isActive ? 'text-ink' : 'text-ink-faint'}">◀</span>
+              {/if}
+
+              <div class="relative flex flex-1 items-center">
+                <div class="h-[2px] w-full {isActive ? 'bg-ink' : isDone ? 'bg-ink-soft/60' : 'bg-line'}"></div>
+                <div
+                  class="absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-ui border px-2 py-0.5 text-[10px] transition-colors duration-fast {isActive
+                    ? 'border-ink-soft bg-surface text-ink font-semibold'
+                    : 'border-line bg-canvas text-ink-faint'}"
+                >
+                  <span class="{isActive ? 'text-ink' : isDone ? 'text-good-text' : 'text-ink-faint'}">
+                    {isActive ? '▶' : isDone ? '✓' : '○'} 0{idx + 1}
+                  </span>
+                  <span class="ml-1">{edge.label}</span>
+                </div>
+              </div>
+
+              {#if goRight}
+                <span class="shrink-0 leading-none {isActive ? 'text-ink' : 'text-ink-faint'}">▶</span>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  </div>
+</div>

@@ -11,6 +11,7 @@
   } from '@monos/ui';
   import { Check, Copy, Moon, RefreshCw, Sun } from 'lucide-svelte';
   import TuiBox from './lib/TuiBox.svelte';
+  import FlowDiagram from './lib/FlowDiagram.svelte';
   import {
     PROVIDER_PRESETS,
     buildAuthorizeUrl,
@@ -24,7 +25,6 @@
   import {
     PROTOCOLS,
     buildDemoIdToken,
-    getFlowDiagram,
     makeClientSecret,
     makeDeviceCode,
     makeUserCode
@@ -101,7 +101,6 @@
   const presetOptions = PROVIDER_PRESETS.map((p) => ({ value: p.value, label: p.label }));
 
   $: currentProtocol = PROTOCOLS.find((p) => p.id === protocolId) || PROTOCOLS[0];
-  $: diagramLines = getFlowDiagram(protocolId, activeStep);
 
   $: steps =
     protocolId === 'pkce'
@@ -568,18 +567,13 @@
 
     <section aria-label="Active step inspector" class="min-w-0 space-y-4">
       <TuiBox title="FLOW DIAGRAM / {currentProtocol.short}" rightLabel={currentProtocol.rfc}>
-        <p class="mb-2 text-[11px] text-ink-soft">{currentProtocol.summary}</p>
-        <div class="overflow-x-auto rounded-ui border border-line bg-canvas p-2.5 text-[11px] leading-relaxed">
-          {#each diagramLines as line}
-            <div class="whitespace-pre {line.step === -1
-              ? 'font-semibold text-ink-soft'
-              : line.step === activeStep
-                ? 'font-semibold text-ink'
-                : 'text-ink-faint'}">
-              {line.step === activeStep ? '▶' : ' '} {line.text}
-            </div>
-          {/each}
-        </div>
+        <p class="mb-2.5 text-[11px] text-ink-soft">{currentProtocol.summary}</p>
+        <FlowDiagram
+          {protocolId}
+          {activeStep}
+          {steps}
+          verified={Boolean(verifyResult?.ok || m2mApiResponse || deviceToken)}
+        />
       </TuiBox>
 
       {#if protocolId === 'pkce' || protocolId === 'oidc'}
