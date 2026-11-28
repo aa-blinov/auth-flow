@@ -11,7 +11,9 @@
         ? ['RP / APP', 'BROWSER', 'OIDC PROVIDER']
         : protocolId === 'client_creds'
           ? ['BACKEND', 'AUTH SERVER', 'RESOURCE API']
-          : ['CLI / TV', 'AUTH SERVER', 'USER BROWSER'];
+          : protocolId === 'device'
+            ? ['CLI / TV', 'AUTH SERVER', 'USER BROWSER']
+            : ['CLIENT APP', 'AUTH SERVER', 'RESOURCE API'];
 
   $: edges =
     protocolId === 'pkce'
@@ -35,12 +37,19 @@
               { from: 1, to: 0, label: '200 OK { access_token }', note: 'Bearer JWT' },
               { from: 0, to: 2, label: 'GET /v1/data (Bearer token)', note: verified ? '200 OK' : 'protected' }
             ]
-          : [
-              { from: 0, to: 1, label: 'POST /device/code', note: 'no browser' },
-              { from: 2, to: 1, label: 'user enters user_code & approves', note: '2nd device' },
-              { from: 0, to: 1, label: 'POST /token (poll device_code)', note: 'pending -> ok' },
-              { from: 1, to: 0, label: '200 OK { access + refresh }', note: verified ? 'authorized' : 'issued' }
-            ];
+          : protocolId === 'device'
+            ? [
+                { from: 0, to: 1, label: 'POST /device/code', note: 'no browser' },
+                { from: 2, to: 1, label: 'user enters user_code & approves', note: '2nd device' },
+                { from: 0, to: 1, label: 'POST /token (poll device_code)', note: 'pending -> ok' },
+                { from: 1, to: 0, label: '200 OK { access + refresh }', note: verified ? 'authorized' : 'issued' }
+              ]
+            : [
+                { from: 0, to: 2, label: 'GET /v1/data (expired access_v1)', note: '401 Unauthorized' },
+                { from: 0, to: 1, label: 'POST /token (refresh_token_v1)', note: 'silent renew' },
+                { from: 1, to: 0, label: '200 OK (access_v2 + rt_v2)', note: 'v1 burned' },
+                { from: 0, to: 2, label: 'GET /v1/data (access_v2)', note: verified ? '200 OK' : 'protected' }
+              ];
   $: activeEdge = edges[activeStep] || edges[0];
 </script>
 

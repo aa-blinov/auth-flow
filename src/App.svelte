@@ -29,6 +29,7 @@
     buildDemoIdToken,
     makeClientSecret,
     makeDeviceCode,
+    makeRefreshToken,
     makeUserCode
   } from './lib/protocols.js';
 
@@ -85,6 +86,13 @@
   let deviceApproved = false;
   let deviceToken = '';
 
+  // Refresh Token Rotation state
+  let refreshTokenV1 = makeRefreshToken('rt_v1_');
+  let refreshTokenV2 = '';
+  let refreshAccessV2 = '';
+  let refreshApiResponse = '';
+  let refreshReuseRevoked = false;
+
   let copiedKey = '';
   let copiedTimer = null;
   let showGuide = true;
@@ -128,12 +136,19 @@
               { id: 2, num: '03', title: 'Bearer Access Token', done: Boolean(m2mToken) },
               { id: 3, num: '04', title: 'Call Protected API', done: Boolean(m2mApiResponse) }
             ]
-          : [
-              { id: 0, num: '01', title: 'Request Device Code', done: Boolean(deviceCode) },
-              { id: 1, num: '02', title: 'User Enters user_code', done: deviceApproved },
-              { id: 2, num: '03', title: 'Poll Token Endpoint', done: Boolean(deviceToken) },
-              { id: 3, num: '04', title: 'Device Token Issued', done: Boolean(deviceToken) }
-            ];
+          : protocolId === 'device'
+            ? [
+                { id: 0, num: '01', title: 'Request Device Code', done: Boolean(deviceCode) },
+                { id: 1, num: '02', title: 'User Enters user_code', done: deviceApproved },
+                { id: 2, num: '03', title: 'Poll Token Endpoint', done: Boolean(deviceToken) },
+                { id: 3, num: '04', title: 'Device Token Issued', done: Boolean(deviceToken) }
+              ]
+            : [
+                { id: 0, num: '01', title: 'Expired Access (401)', done: Boolean(refreshTokenV1) },
+                { id: 1, num: '02', title: 'POST /token (refresh)', done: Boolean(refreshTokenV2) },
+                { id: 2, num: '03', title: 'Rotated Pair Issued', done: Boolean(refreshTokenV2) },
+                { id: 3, num: '04', title: 'Call API / Replay Check', done: Boolean(refreshApiResponse) }
+              ];
 
   $: recomputePkce(verifier, method);
 
@@ -182,6 +197,11 @@
     userCode = '';
     deviceApproved = false;
     deviceToken = '';
+    refreshTokenV1 = makeRefreshToken('rt_v1_');
+    refreshTokenV2 = '';
+    refreshAccessV2 = '';
+    refreshApiResponse = '';
+    refreshReuseRevoked = false;
     toast({ title: 'Regenerated cryptographic state', duration: 1800 });
   }
 
@@ -298,6 +318,43 @@
     toast({ title: 'Device token issued!', tone: 'success', duration: 2000 });
   }
 
+  function runRefreshRotation() {
+    refreshTokenV2 = makeRefreshToken('rt_v2_');
+    refreshAccessV2 = `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+      JSON.stringify({ sub: 'usr_9481a', grant: 'refresh_token', gen: 2 })
+    ).replace(/=+$/g, '')}.rot_sig`;
+    refreshApiResponse = '';
+    refreshReuseRevoked = false;
+    activeStep = 2;
+    toast({ title: 'Rotated: v1 burned, v2 pair issued', tone: 'success', duration: 1800 });
+  }
+
+  function callRefreshApi() {
+    if (!refreshAccessV2) {
+      runRefreshRotation();
+      return;
+    }
+    if (refreshReuseRevoked) {
+      toast({ title: 'Session revoked after reuse detection — press [r] to reset', tone: 'danger', duration: 2200 });
+      return;
+    }
+    refreshApiResponse = JSON.stringify(
+      { ok: true, data: { user: 'dev@example.com', token_generation: 2 }, timestamp: new Date().toISOString() },
+      null,
+      2
+    );
+    activeStep = 3;
+    toast({ title: '200 OK with access_token_v2', tone: 'success', duration: 1800 });
+  }
+
+  function simulateRefreshReplay() {
+    if (!refreshTokenV2) runRefreshRotation();
+    refreshReuseRevoked = true;
+    refreshApiResponse = '';
+    activeStep = 3;
+    toast({ title: '400 invalid_grant — reuse detected, session revoked!', tone: 'danger', duration: 2400 });
+  }
+
   function toggleMode() {
     mode = mode === 'light' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-mode', mode);
@@ -330,8 +387,18 @@
     `  -d "client_id=${cfg.clientId}" \\`,
     `  -d "device_code=${deviceCode || '<device_code>'}"`
   ].join('\n');
+  $: refreshCurl = [
+    `curl -sS -X POST "${cfg.tokenEndpoint}" \\`,
+    `  -d "grant_type=refresh_token" \\`,
+    `  -d "client_id=${cfg.clientId}" \\`,
+    `  -d "refresh_token=${refreshTokenV1}"`
+  ].join('\n');
 
   function getActiveCopyPayload() {
+    if (protocolId === 'refresh') {
+      if (activeStep <= 1) return { label: 'Refresh Token cURL', text: refreshCurl };
+      return { label: 'refresh_token_v2', text: refreshTokenV2 || refreshTokenV1 };
+    }
     if (protocolId === 'client_creds') {
       if (activeStep <= 1) return { label: 'M2M Token cURL', text: m2mCurl };
       return { label: 'M2M access_token', text: m2mToken || '<pending_token>' };
@@ -339,6 +406,12 @@
     if (protocolId === 'device') {
       if (activeStep <= 1) return { label: 'user_code', text: userCode || '<pending>' };
       return { label: 'Device Poll cURL', text: deviceCurl };
+    }
+    if (protocolId === 'refresh') {
+      if (activeStep === 0) activeStep = 1;
+      else if (activeStep === 1) runRefreshRotation();
+      else callRefreshApi();
+      return;
     }
     if (activeStep === 0) {
       return {
@@ -389,6 +462,12 @@
       else if (activeStep === 1) approveDevice();
       else if (activeStep === 2) pollDeviceToken();
       else pollDeviceToken();
+      return;
+    }
+    if (protocolId === 'refresh') {
+      if (activeStep === 0) activeStep = 1;
+      else if (activeStep === 1) runRefreshRotation();
+      else callRefreshApi();
     }
   }
 
@@ -613,7 +692,7 @@
           {protocolId}
           {activeStep}
           {steps}
-          verified={Boolean(verifyResult?.ok || m2mApiResponse || deviceToken)}
+          verified={Boolean(verifyResult?.ok || m2mApiResponse || deviceToken || refreshApiResponse)}
         />
       </TuiBox>
 
@@ -864,7 +943,7 @@
             </div>
           </TuiBox>
         {/if}
-      {:else}
+      {:else if protocolId === 'device'}
         {#if activeStep === 0}
           <TuiBox title="STEP 01 / REQUEST DEVICE CODE" rightLabel="CLI / TV -> AUTH" active>
             <div class="space-y-4">
@@ -929,6 +1008,96 @@
             </div>
           </TuiBox>
         {/if}
+      {:else}
+        {#if activeStep === 0}
+          <TuiBox title="STEP 01 / EXPIRED ACCESS TOKEN (401)" rightLabel="CLIENT -> API" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (expired access_token_v1)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">GET https://api.example.com/v1/data
+Authorization: Bearer eyJhbGciOi...expired</pre>
+              </div>
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 font-semibold text-warn-text">Response / 401 Unauthorized</div>
+                <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ error: 'invalid_token', error_description: 'access_token expired; use refresh_token_v1' }, null, 2)}</pre>
+              </div>
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Stored refresh_token_v1 (single-use)</div>
+                <div class="break-all text-ink">{refreshTokenV1}</div>
+              </div>
+              <div class="flex justify-end">
+                <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>Next: Refresh Request [Enter] →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 1}
+          <TuiBox title="STEP 02 / POST /TOKEN (REFRESH)" rightLabel="CLIENT -> AUTH" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (cURL)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{refreshCurl}</pre>
+              </div>
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev [k]</Button>
+                <Button variant="primary" size="sm" on:click={runRefreshRotation}>Rotate &amp; Issue v2 [Enter] →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 2}
+          <TuiBox title="STEP 03 / ROTATED PAIR ISSUED" rightLabel="AUTH -> CLIENT" active>
+            <div class="space-y-4">
+              {#if !refreshTokenV2}
+                <Button variant="primary" size="sm" on:click={runRefreshRotation}>Rotate Refresh Token [Enter]</Button>
+              {:else}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (cURL)</div>
+                  <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{refreshCurl}</pre>
+                </div>
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK (v1 invalidated)</div>
+                  <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ token_type: 'Bearer', access_token: refreshAccessV2, refresh_token: refreshTokenV2, rotated_from: refreshTokenV1 + ' (burned)' }, null, 2)}</pre>
+                </div>
+                <div class="flex justify-between">
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
+                  <Button variant="primary" size="sm" on:click={callRefreshApi}>Call API with v2 [Enter] →</Button>
+                </div>
+              {/if}
+            </div>
+          </TuiBox>
+        {:else}
+          <TuiBox title="STEP 04 / CALL API & REUSE DETECTION" rightLabel="OAUTH 2.1 ROTATION" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">
+                  {refreshReuseRevoked ? 'Attacker Replay Request (burned v1)' : 'Request (cURL with access_token_v2)'}
+                </div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{refreshReuseRevoked
+                  ? refreshCurl
+                  : `curl -sS "https://api.example.com/v1/data" \\\n  -H "Authorization: Bearer ${refreshAccessV2 || '<access_token_v2>'}"`}</pre>
+              </div>
+              {#if refreshReuseRevoked}
+                <div class="rounded-ui border border-bad-text bg-canvas p-3 text-xs">
+                  <div class="mb-1 font-semibold text-bad-text">Response / 400 invalid_grant — Token Reuse Detected!</div>
+                  <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ error: 'invalid_grant', reason: 'refresh_token_v1 already used; entire token family (v1 & v2) revoked' }, null, 2)}</pre>
+                </div>
+              {:else if refreshApiResponse}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK</div>
+                  <pre class="whitespace-pre-wrap break-all text-ink-soft">{refreshApiResponse}</pre>
+                </div>
+              {:else}
+                <Button variant="primary" size="sm" on:click={callRefreshApi}>Call API with access_token_v2 [Enter]</Button>
+              {/if}
+              <div class="flex flex-wrap justify-between gap-2">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
+                <div class="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" on:click={simulateRefreshReplay}>Simulate Replay of v1 (Theft)</Button>
+                  <Button variant="ghost" size="sm" on:click={regenerateAll}>Reset [r]</Button>
+                </div>
+              </div>
+            </div>
+          </TuiBox>
+        {/if}
       {/if}
     </section>
   </main>
@@ -937,7 +1106,7 @@
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-3">
         <span class="font-semibold text-ink">{currentProtocol.short} / STEP 0{activeStep + 1}/04</span>
-        <span>{verifyResult?.ok || m2mApiResponse || deviceToken ? 'VERIFIED ✓' : 'INTERACTIVE'}</span>
+        <span>{verifyResult?.ok || m2mApiResponse || deviceToken || refreshApiResponse ? 'VERIFIED ✓' : refreshReuseRevoked ? 'REVOKED ✕' : 'INTERACTIVE'}</span>
       </div>
       <div class="flex flex-wrap gap-3 text-ink-faint">
         <span>j/k step</span> / <span>h/l protocol</span> / <span>1-4 jump</span> / <span>Enter run</span> / <span>g guide</span> / <span>r regen</span> / <span>c copy</span> / <span>t theme</span>

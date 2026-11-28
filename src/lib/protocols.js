@@ -150,6 +150,44 @@ export const STEP_GUIDES = {
       ],
       tryIt: 'Press [r] to reset and try another protocol with [h]/[l].'
     }
+  ],
+  refresh: [
+    {
+      what: 'The client calls the API with an expired access_token and gets 401 Unauthorized, so it prepares its stored refresh_token_v1.',
+      why: 'Access tokens are intentionally short-lived (5-15 min) so leaked tokens expire fast. Refresh tokens let the app renew access silently without asking the user to log in again.',
+      terms: [
+        { term: '401 Unauthorized', hint: 'API signal that access_token is expired or invalid' },
+        { term: 'refresh_token', hint: 'Longer-lived credential used only against /token' }
+      ],
+      tryIt: 'Press [Enter] to send refresh_token_v1 to POST /token.'
+    },
+    {
+      what: 'The client sends POST /token with grant_type=refresh_token and refresh_token_v1.',
+      why: 'Notice the client never sends refresh_token to the Resource API — only to the trusted Auth Server over HTTPS.',
+      terms: [
+        { term: 'grant_type=refresh_token', hint: 'OAuth 2.0 grant for silent token renewal' },
+        { term: 'Silent renew', hint: 'User stays logged in with zero browser redirects' }
+      ],
+      tryIt: 'Press [Enter] to rotate the token and receive a fresh v2 pair.'
+    },
+    {
+      what: 'The Auth Server marks refresh_token_v1 as used (invalid) and returns a brand-new access_token_v2 + refresh_token_v2.',
+      why: 'In OAuth 2.1, public clients must use Refresh Token Rotation (single-use refresh tokens) so a stolen token cannot be used indefinitely alongside the real user.',
+      terms: [
+        { term: 'Rotation', hint: 'Every refresh issues a new refresh_token and burns the old one' },
+        { term: 'Single-use', hint: 'Old refresh_token_v1 becomes invalid immediately' }
+      ],
+      tryIt: 'Press [Enter] to call the API with access_token_v2, or simulate an attacker replaying v1.'
+    },
+    {
+      what: 'The client calls GET /v1/data with access_token_v2 (200 OK). If anyone replays old refresh_token_v1, the server revokes the entire session family.',
+      why: 'Reuse detection is the superpower of rotation: if an attacker steals v1 and uses it after the real app rotated to v2, the server sees a burned token and locks out both.',
+      terms: [
+        { term: 'Reuse detection', hint: 'Replaying a burned refresh_token revokes the whole family' },
+        { term: 'invalid_grant', hint: '400 error returned when a rotated token is reused' }
+      ],
+      tryIt: 'Click "Simulate Replay of v1 (Theft)" below to watch reuse detection revoke the session.'
+    }
   ]
 };
 
@@ -181,8 +219,22 @@ export const PROTOCOLS = [
     name: 'Device Authorization',
     rfc: 'RFC 8628',
     summary: 'Input-constrained devices (CLI, TV) display a short user_code and poll while user approves elsewhere.'
+  },
+  {
+    id: 'refresh',
+    short: 'REFRESH',
+    name: 'Refresh Token + Rotation',
+    rfc: 'RFC 6749 §6 / OAuth 2.1',
+    summary: 'Silently renew expired access_token and detect token theft via single-use refresh_token rotation.'
   }
 ];
+
+export function makeRefreshToken(prefix = 'rt_v1_') {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = new Uint8Array(20);
+  crypto.getRandomValues(bytes);
+  return prefix + Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
 
 export function makeUserCode() {
   const chars = 'BCDFGHJKLMNPQRSTVWXZ';
