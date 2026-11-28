@@ -53,7 +53,7 @@
   $: activeEdge = edges[activeStep] || edges[0];
 </script>
 
-<div class="rounded-ui border border-line bg-canvas px-2 py-2.5 font-mono text-[10px] sm:px-3 sm:py-3 sm:text-[11px]">
+<div class="rounded-ui bg-canvas px-1 py-2 font-mono text-[10px] sm:px-2 sm:py-2.5 sm:text-[11px]">
   <div class="w-full">
     <!-- Actor boxes -->
     <div class="grid grid-cols-3 gap-2">

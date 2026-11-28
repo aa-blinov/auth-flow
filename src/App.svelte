@@ -555,11 +555,11 @@
           title="Toggle interactive textbook guide (g)"
         >
           <BookOpen class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline">Guide [g]</span>
+          <span class="hidden sm:inline">Guide</span>
         </Button>
         <Button variant="ghost" size="sm" on:click={regenerateAll} title="Regenerate state (r)">
           <RefreshCw class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline">Regen [r]</span>
+          <span class="hidden sm:inline">Regen</span>
         </Button>
         <Button
           variant="ghost"
@@ -571,7 +571,7 @@
           title="Copy active artifact (c)"
         >
           <Copy class="h-3.5 w-3.5" />
-          <span class="hidden sm:inline">Copy [c]</span>
+          <span class="hidden sm:inline">Copy</span>
         </Button>
         <Button variant="secondary" size="sm" on:click={toggleMode} aria-label="Toggle color mode (t)">
           {#if mode === 'light'}
@@ -751,10 +751,10 @@
               <div class="flex flex-wrap justify-between gap-2 pt-1">
                 <Button variant="secondary" size="sm" on:click={regenerateAll}>
                   <RefreshCw class="h-3.5 w-3.5" />
-                  <span>Regenerate [r]</span>
+                  <span>Regenerate</span>
                 </Button>
                 <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>
-                  <span>Next: Build Auth Request [j] →</span>
+                  <span>Next: Build Auth Request →</span>
                 </Button>
               </div>
             </div>
@@ -783,9 +783,9 @@
               </div>
 
               <div class="flex flex-wrap justify-between gap-2 pt-1">
-                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev [k]</Button>
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev</Button>
                 <Button variant="primary" size="sm" on:click={issueAuthCode}>
-                  <span>Simulate Consent &amp; Redirect [Enter] →</span>
+                  <span>Simulate Consent &amp; Redirect →</span>
                 </Button>
               </div>
             </div>
@@ -795,7 +795,7 @@
             <div class="space-y-4">
               {#if !authCode}
                 <p class="text-xs text-ink-soft">Auth server has not issued a one-time authorization code yet.</p>
-                <Button variant="primary" size="sm" on:click={issueAuthCode}>Issue Authorization Code [Enter]</Button>
+                <Button variant="primary" size="sm" on:click={issueAuthCode}>Issue Authorization Code</Button>
               {:else}
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <p class="text-xs text-ink-soft">Auth server binds <code class="text-ink">code_challenge</code> to <code class="text-ink">code</code> and redirects back.</p>
@@ -811,7 +811,7 @@
 
                 <div class="flex flex-wrap justify-between gap-2 pt-1">
                   <div class="flex gap-2">
-                    <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
+                    <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev</Button>
                     {#if callbackState === state}
                       <Button variant="secondary" size="sm" on:click={tamperCallbackState}>Simulate CSRF Tamper</Button>
                     {:else}
@@ -819,7 +819,7 @@
                     {/if}
                   </div>
                   <Button variant="primary" size="sm" on:click={() => (activeStep = 3)}>
-                    <span>Next: Token Exchange [j] →</span>
+                    <span>Next: Token Exchange →</span>
                   </Button>
                 </div>
               {/if}
@@ -872,10 +872,10 @@
 
               <div class="flex flex-wrap justify-between gap-2 pt-1">
                 <div class="flex flex-wrap gap-2">
-                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev</Button>
                   <Button variant="secondary" size="sm" on:click={tamperVerifier}>Simulate Wrong Verifier</Button>
                 </div>
-                <Button variant="primary" size="sm" on:click={runTokenExchange}>Exchange &amp; Verify [Enter]</Button>
+                <Button variant="primary" size="sm" on:click={runTokenExchange}>Exchange &amp; Verify</Button>
               </div>
             </div>
           </TuiBox>
@@ -888,7 +888,7 @@
               <TextField label="client_secret (kept on backend)" variant="boxed" size="sm" bind:value={clientSecret} />
               <TextField label="scope" variant="boxed" size="sm" bind:value={cfg.scope} />
               <div class="flex justify-end">
-                <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>Next: Token Request [j] →</Button>
+                <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>Next: Token Request →</Button>
               </div>
             </div>
           </TuiBox>
@@ -899,8 +899,8 @@
                 <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{m2mCurl}</pre>
               </div>
               <div class="flex justify-between">
-                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev [k]</Button>
-                <Button variant="primary" size="sm" on:click={runM2mToken}>Execute Token Request [Enter] →</Button>
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev</Button>
+                <Button variant="primary" size="sm" on:click={runM2mToken}>Execute Token Request →</Button>
               </div>
             </div>
           </TuiBox>
@@ -908,15 +908,15 @@
           <TuiBox title="STEP 03 / M2M ACCESS TOKEN" rightLabel="AUTH -> SERVICE" active>
             <div class="space-y-4">
               {#if !m2mToken}
-                <Button variant="primary" size="sm" on:click={runM2mToken}>Issue M2M Token [Enter]</Button>
+                <Button variant="primary" size="sm" on:click={runM2mToken}>Issue M2M Token</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
                   <div class="mb-1 text-good-text font-semibold">200 OK / Bearer Token Issued</div>
                   <div class="break-all text-ink">{m2mToken}</div>
                 </div>
                 <div class="flex justify-between">
-                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
-                  <Button variant="primary" size="sm" on:click={callM2mApi}>Call Protected API [Enter] →</Button>
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev</Button>
+                  <Button variant="primary" size="sm" on:click={callM2mApi}>Call Protected API →</Button>
                 </div>
               {/if}
             </div>
@@ -929,7 +929,7 @@
                 <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">curl -sS -H "Authorization: Bearer {m2mToken || '<access_token>'}" https://api.example.com/v1/data</pre>
               </div>
               {#if !m2mApiResponse}
-                <Button variant="primary" size="sm" on:click={callM2mApi}>Call API with Bearer Token [Enter]</Button>
+                <Button variant="primary" size="sm" on:click={callM2mApi}>Call API with Bearer Token</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
                   <div class="mb-1 text-good-text font-semibold">Response / 200 OK</div>
@@ -937,8 +937,8 @@
                 </div>
               {/if}
               <div class="flex justify-between">
-                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
-                <Button variant="secondary" size="sm" on:click={regenerateAll}>Reset [r]</Button>
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev</Button>
+                <Button variant="secondary" size="sm" on:click={regenerateAll}>Reset</Button>
               </div>
             </div>
           </TuiBox>
@@ -958,7 +958,7 @@
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ device_code: deviceCode, user_code: userCode, verification_uri: 'https://auth.example.com/device', interval: 5 }, null, 2)}</pre>
                 </div>
               {/if}
-              <Button variant="primary" size="sm" on:click={requestDeviceCode}>POST /device/code [Enter] →</Button>
+              <Button variant="primary" size="sm" on:click={requestDeviceCode}>POST /device/code →</Button>
             </div>
           </TuiBox>
         {:else if activeStep === 1}
@@ -972,8 +972,8 @@
                   <div class="mt-2 text-2xl font-bold tracking-widest text-ink">{userCode}</div>
                 </div>
                 <div class="flex justify-between">
-                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev [k]</Button>
-                  <Button variant="primary" size="sm" on:click={approveDevice}>Simulate User Approval [Enter] →</Button>
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev</Button>
+                  <Button variant="primary" size="sm" on:click={approveDevice}>Simulate User Approval →</Button>
                 </div>
               {/if}
             </div>
@@ -985,8 +985,8 @@
                 <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{deviceCurl}</pre>
               </div>
               <div class="flex justify-between">
-                <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
-                <Button variant="primary" size="sm" on:click={pollDeviceToken}>Poll /oauth/token [Enter] →</Button>
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev</Button>
+                <Button variant="primary" size="sm" on:click={pollDeviceToken}>Poll /oauth/token →</Button>
               </div>
             </div>
           </TuiBox>
@@ -994,7 +994,7 @@
           <TuiBox title="STEP 04 / DEVICE TOKEN ISSUED" rightLabel="AUTH -> CLI / TV" active>
             <div class="space-y-4">
               {#if !deviceToken}
-                <Button variant="primary" size="sm" on:click={pollDeviceToken}>Poll Token [Enter]</Button>
+                <Button variant="primary" size="sm" on:click={pollDeviceToken}>Poll Token</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
                   <div class="mb-1 text-good-text font-semibold">200 OK / Device Authorized</div>
@@ -1002,8 +1002,8 @@
                 </div>
               {/if}
               <div class="flex justify-between">
-                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
-                <Button variant="secondary" size="sm" on:click={regenerateAll}>Reset [r]</Button>
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev</Button>
+                <Button variant="secondary" size="sm" on:click={regenerateAll}>Reset</Button>
               </div>
             </div>
           </TuiBox>
@@ -1026,7 +1026,7 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
                 <div class="break-all text-ink">{refreshTokenV1}</div>
               </div>
               <div class="flex justify-end">
-                <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>Next: Refresh Request [Enter] →</Button>
+                <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>Next: Refresh Request →</Button>
               </div>
             </div>
           </TuiBox>
@@ -1038,8 +1038,8 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
                 <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{refreshCurl}</pre>
               </div>
               <div class="flex justify-between">
-                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev [k]</Button>
-                <Button variant="primary" size="sm" on:click={runRefreshRotation}>Rotate &amp; Issue v2 [Enter] →</Button>
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev</Button>
+                <Button variant="primary" size="sm" on:click={runRefreshRotation}>Rotate &amp; Issue v2 →</Button>
               </div>
             </div>
           </TuiBox>
@@ -1047,7 +1047,7 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
           <TuiBox title="STEP 03 / ROTATED PAIR ISSUED" rightLabel="AUTH -> CLIENT" active>
             <div class="space-y-4">
               {#if !refreshTokenV2}
-                <Button variant="primary" size="sm" on:click={runRefreshRotation}>Rotate Refresh Token [Enter]</Button>
+                <Button variant="primary" size="sm" on:click={runRefreshRotation}>Rotate Refresh Token</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
                   <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (cURL)</div>
@@ -1058,8 +1058,8 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ token_type: 'Bearer', access_token: refreshAccessV2, refresh_token: refreshTokenV2, rotated_from: refreshTokenV1 + ' (burned)' }, null, 2)}</pre>
                 </div>
                 <div class="flex justify-between">
-                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
-                  <Button variant="primary" size="sm" on:click={callRefreshApi}>Call API with v2 [Enter] →</Button>
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev</Button>
+                  <Button variant="primary" size="sm" on:click={callRefreshApi}>Call API with v2 →</Button>
                 </div>
               {/if}
             </div>
@@ -1086,13 +1086,13 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
                   <pre class="whitespace-pre-wrap break-all text-ink-soft">{refreshApiResponse}</pre>
                 </div>
               {:else}
-                <Button variant="primary" size="sm" on:click={callRefreshApi}>Call API with access_token_v2 [Enter]</Button>
+                <Button variant="primary" size="sm" on:click={callRefreshApi}>Call API with access_token_v2</Button>
               {/if}
               <div class="flex flex-wrap justify-between gap-2">
-                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev</Button>
                 <div class="flex flex-wrap gap-2">
                   <Button variant="secondary" size="sm" on:click={simulateRefreshReplay}>Simulate Replay of v1 (Theft)</Button>
-                  <Button variant="ghost" size="sm" on:click={regenerateAll}>Reset [r]</Button>
+                  <Button variant="ghost" size="sm" on:click={regenerateAll}>Reset</Button>
                 </div>
               </div>
             </div>
