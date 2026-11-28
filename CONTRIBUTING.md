@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking at auth-flow-tui.
+Thanks for looking at auth-flow.
 
 ## Before you open a pull request
 

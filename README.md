@@ -1,19 +1,19 @@
-# auth-flow-tui — Interactive OAuth 2.1 & OIDC Visualizer (TUI)
+# auth-flow — Interactive OAuth 2.1 & OIDC Visualizer
 
 Keyboard-driven Unix TUI web app built with Svelte 4, Tailwind CSS, and [@monos/ui](https://github.com/aa-blinov/monos-ui) (`gruvbox` theme) to explore modern auth flows interactively: **OAuth 2.0 + PKCE**, **OpenID Connect (OIDC)**, **Client Credentials (M2M)**, **Device Authorization**, and **Refresh Token + Rotation**.
 
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![CI](https://github.com/aa-blinov/auth-flow-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/aa-blinov/auth-flow-tui/actions/workflows/ci.yml)
+[![CI](https://github.com/aa-blinov/auth-flow/actions/workflows/ci.yml/badge.svg)](https://github.com/aa-blinov/auth-flow/actions/workflows/ci.yml)
 
-Live app: [aa-blinov.github.io/auth-flow-tui](https://aa-blinov.github.io/auth-flow-tui/)
+Live app: [aa-blinov.github.io/auth-flow](https://aa-blinov.github.io/auth-flow/)
 
 ---
 
 ## Quick start
 
 ```bash
-git clone https://github.com/aa-blinov/auth-flow-tui.git
-cd auth-flow-tui
+git clone https://github.com/aa-blinov/auth-flow.git
+cd auth-flow
 npm install
 npm run dev
 ```

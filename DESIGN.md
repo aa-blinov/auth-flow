@@ -1,5 +1,5 @@
 ---
-name: auth-flow-tui
+name: auth-flow
 description: Crisp Unix TUI visualizer for OAuth 2.0 PKCE built on @monos/ui gruvbox theme.
 colors:
   primary: "#fabd2f"
@@ -22,7 +22,7 @@ spacing:
   md: "16px"
 ---
 
-# Design System: auth-flow-tui
+# Design System: auth-flow
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # Architecture
 
-`auth-flow-tui` is a zero-backend Svelte 4 + Tailwind CSS + `@monos/ui` application:
+`auth-flow` is a zero-backend Svelte 4 + Tailwind CSS + `@monos/ui` application:
 
 1. **`src/lib/pkce.js`**
    - `generateVerifier(length)` creates RFC 7636 unreserved strings via `crypto.getRandomValues`.

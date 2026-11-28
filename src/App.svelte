@@ -33,7 +33,7 @@
     makeUserCode
   } from './lib/protocols.js';
 
-  const MODE_KEY = 'auth-flow-tui:mode';
+  const MODE_KEY = 'auth-flow:mode';
 
   function loadInitialMode() {
     try {
@@ -527,7 +527,7 @@
   <header class="border-b border-line bg-canvas px-3 py-2.5 sm:px-5">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2.5">
-        <span class="text-sm font-semibold text-ink sm:text-base">auth-flow-tui</span>
+        <span class="text-sm font-semibold text-ink sm:text-base">auth-flow</span>
         <span class="hidden text-xs text-ink-faint md:inline">│ {currentProtocol.name} ({currentProtocol.rfc})</span>
       </div>
 
