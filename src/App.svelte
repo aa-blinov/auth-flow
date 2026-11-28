@@ -33,7 +33,7 @@
     makeUserCode
   } from './lib/protocols.js';
 
-  const MODE_KEY = 'oauth-pkce-tui:mode';
+  const MODE_KEY = 'auth-flow-tui:mode';
 
   function loadInitialMode() {
     try {

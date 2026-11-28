@@ -1,29 +1,29 @@
-# OAuth PKCE Visualizer (TUI)
+# auth-flow-tui — Interactive OAuth 2.1 & OIDC Visualizer (TUI)
 
-Keyboard-driven Unix TUI web app built with Svelte 4, Tailwind CSS, and [@monos/ui](https://github.com/aa-blinov/monos-ui) (`gruvbox` theme) to generate RFC 7636 `code_verifier` / `S256` `code_challenge` pairs and step through the full OAuth 2.0 PKCE authorization exchange.
+Keyboard-driven Unix TUI web app built with Svelte 4, Tailwind CSS, and [@monos/ui](https://github.com/aa-blinov/monos-ui) (`gruvbox` theme) to explore modern auth flows interactively: **OAuth 2.0 + PKCE**, **OpenID Connect (OIDC)**, **Client Credentials (M2M)**, **Device Authorization**, and **Refresh Token + Rotation**.
 
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![CI](https://github.com/aa-blinov/oauth-pkce-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/aa-blinov/oauth-pkce-tui/actions/workflows/ci.yml)
+[![CI](https://github.com/aa-blinov/auth-flow-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/aa-blinov/auth-flow-tui/actions/workflows/ci.yml)
 
-Live app: [aa-blinov.github.io/oauth-pkce-tui](https://aa-blinov.github.io/oauth-pkce-tui/)
+Live app: [aa-blinov.github.io/auth-flow-tui](https://aa-blinov.github.io/auth-flow-tui/)
 
 ---
 
 ## Quick start
 
 ```bash
-git clone https://github.com/aa-blinov/oauth-pkce-tui.git
-cd oauth-pkce-tui
+git clone https://github.com/aa-blinov/auth-flow-tui.git
+cd auth-flow-tui
 npm install
 npm run dev
 ```
 
 ## What it does
 
-- **Real Web Crypto PKCE:** generates RFC 7636 `code_verifier` (43–128 chars) via `crypto.getRandomValues` and derives `S256` `code_challenge` via `crypto.subtle.digest('SHA-256', ...)`.
-- **4-step exchange simulator:** inspect Step 01 (Verifier & Challenge), Step 02 (Authorize URL), Step 03 (Callback & CSRF `state` verification), and Step 04 (Token `cURL` & server-side `S256` verification).
-- **Tamper testing:** simulate a CSRF `state` mismatch or a wrong `code_verifier` to see `400 invalid_grant` rejection in real time.
-- **Vim-style keyboard navigation:** `j`/`k` (or `↓`/`↑`) step through the flow, `1`–`4` jump directly, `Enter`/`Space` execute the current step, `r` regenerates, `c` copies the active artifact, `t` toggles dark/light mode, and `Esc` blurs inputs.
+- **5 modern auth protocols:** PKCE (`RFC 7636`), OpenID Connect (`OIDC Core 1.0`), Client Credentials (`RFC 6749 §4.4`), Device Flow (`RFC 8628`), and Refresh Token Rotation (`RFC 6749 §6 / OAuth 2.1`).
+- **Animated sequence diagram + interactive textbook:** live packet animation between actors plus a `What / Why / Terms / Try` guide (`g` to toggle) for every step.
+- **Real Web Crypto PKCE & tamper testing:** generates RFC 7636 `code_verifier` (43–128 chars) and `S256` `code_challenge`, and lets you simulate CSRF `state` mismatch, `code_verifier` mismatch, or `refresh_token` reuse detection.
+- **Vim-style keyboard navigation:** `j`/`k` step, `h`/`l` switch protocol, `1`–`4` jump directly, `Enter`/`Space` execute step, `g` toggle guide, `r` regenerate, `c` copy active artifact, `t` toggle dark/light mode.
 
 ## Configuration
 

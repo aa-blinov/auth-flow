@@ -1,4 +1,4 @@
-# AGENTS.md — agent context for `oauth-pkce-tui`
+# AGENTS.md — agent context for `auth-flow-tui`
 
 Keyboard-driven Unix TUI visualizer for OAuth 2.0 PKCE (`RFC 7636`) built with Svelte 4, Tailwind CSS, and `@monos/ui`.
 
@@ -21,5 +21,5 @@ npm run build
 
 ## Traps
 
-- **Keep `base: './'` in `vite.config.js`.** Required for GitHub Pages subpath hosting under `/oauth-pkce-tui/`.
+- **Keep `base: './'` in `vite.config.js`.** Required for GitHub Pages subpath hosting under `/auth-flow-tui/`.
 - **Do not hijack keys while typing.** Keyboard shortcuts (`j`, `k`, `r`, `c`, `t`, `1-4`) must ignore events when focus is inside `INPUT`, `TEXTAREA`, or `SELECT` (except `Esc` to blur).

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking at oauth-pkce-tui.
+Thanks for looking at auth-flow-tui.
 
 ## Before you open a pull request
 

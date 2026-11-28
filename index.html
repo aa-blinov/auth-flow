@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>OAuth PKCE Visualizer — TUI</title>
+    <title>auth-flow-tui — Interactive OAuth 2.1 &amp; OIDC Visualizer</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -11,7 +11,7 @@
     />
     <script>
       try {
-        var m = localStorage.getItem('oauth-pkce-tui:mode');
+        var m = localStorage.getItem('auth-flow-tui:mode');
         if (m === 'light' || m === 'dark') {
           document.documentElement.setAttribute('data-mode', m);
         }

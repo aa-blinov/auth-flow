@@ -20,7 +20,7 @@ Combines genuine browser Web Crypto (`crypto.getRandomValues`, `crypto.subtle.di
 
 ## Operating Context
 
-Static web application deployed on GitHub Pages (`https://aa-blinov.github.io/oauth-pkce-tui/`) and runnable locally with Vite (`npm run dev`).
+Static web application deployed on GitHub Pages (`https://aa-blinov.github.io/auth-flow-tui/`) and runnable locally with Vite (`npm run dev`).
 
 ## Capabilities and Constraints
 
