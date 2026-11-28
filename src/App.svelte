@@ -21,6 +21,14 @@
     generateState,
     generateVerifier
   } from './lib/pkce.js';
+  import {
+    PROTOCOLS,
+    buildDemoIdToken,
+    getFlowDiagram,
+    makeClientSecret,
+    makeDeviceCode,
+    makeUserCode
+  } from './lib/protocols.js';
 
   const MODE_KEY = 'oauth-pkce-tui:mode';
 
@@ -39,6 +47,7 @@
     document.documentElement.setAttribute('data-mode', mode);
   }
 
+  let protocolId = 'pkce'; // 'pkce' | 'oidc' | 'client_creds' | 'device'
   let activeStep = 0; // 0..3
   let preset = 'generic';
   let cfg = {
@@ -49,20 +58,31 @@
     scope: PROVIDER_PRESETS[0].scope
   };
 
+  // PKCE & OIDC state
   let verifierLength = '64';
   let method = 'S256';
   let verifier = generateVerifier(64);
   let state = generateState();
-
+  let nonce = generateState();
   let sha256Hex = '';
-  let s256Challenge = '';
   let challenge = '';
-
-  // Step 3 & 4 exchange state
   let authCode = '';
   let callbackState = '';
   let submittedVerifier = '';
-  let verifyResult = null; // null | { ok: boolean, computed: string, token?: string, reason?: string }
+  let verifyResult = null;
+  let oidcResult = null;
+
+  // Client Credentials (M2M) state
+  let clientSecret = makeClientSecret();
+  let m2mToken = '';
+  let m2mApiResponse = '';
+
+  // Device Flow state
+  let deviceCode = '';
+  let userCode = '';
+  let deviceApproved = false;
+  let deviceToken = '';
+
   let copiedKey = '';
   let copiedTimer = null;
 
@@ -80,50 +100,54 @@
 
   const presetOptions = PROVIDER_PRESETS.map((p) => ({ value: p.value, label: p.label }));
 
-  $: steps = [
-    {
-      id: 0,
-      num: '01',
-      title: 'Generate Verifier & S256',
-      tag: 'CLIENT',
-      done: verifier.length >= 43 && challenge.length > 0
-    },
-    {
-      id: 1,
-      num: '02',
-      title: 'Authorization Request',
-      tag: 'CLIENT -> AUTH',
-      done: Boolean(authCode)
-    },
-    {
-      id: 2,
-      num: '03',
-      title: 'Callback & State Check',
-      tag: 'AUTH -> CLIENT',
-      done: Boolean(authCode) && callbackState === state
-    },
-    {
-      id: 3,
-      num: '04',
-      title: 'Token Exchange & Verify',
-      tag: 'CLIENT -> TOKEN',
-      done: Boolean(verifyResult?.ok)
-    }
-  ];
+  $: currentProtocol = PROTOCOLS.find((p) => p.id === protocolId) || PROTOCOLS[0];
+  $: diagramLines = getFlowDiagram(protocolId, activeStep);
+
+  $: steps =
+    protocolId === 'pkce'
+      ? [
+          { id: 0, num: '01', title: 'Generate Verifier & S256', done: verifier.length >= 43 && Boolean(challenge) },
+          { id: 1, num: '02', title: 'Authorization Request', done: Boolean(authCode) },
+          { id: 2, num: '03', title: 'Callback & State Check', done: Boolean(authCode) && callbackState === state },
+          { id: 3, num: '04', title: 'Token Exchange & Verify', done: Boolean(verifyResult?.ok) }
+        ]
+      : protocolId === 'oidc'
+        ? [
+            { id: 0, num: '01', title: 'Verifier, State & Nonce', done: Boolean(nonce && challenge) },
+            { id: 1, num: '02', title: 'OIDC Authorize (openid)', done: Boolean(authCode) },
+            { id: 2, num: '03', title: 'Callback & State Check', done: Boolean(authCode) && callbackState === state },
+            { id: 3, num: '04', title: 'Token + Decode ID Token', done: Boolean(oidcResult?.ok) }
+          ]
+        : protocolId === 'client_creds'
+          ? [
+              { id: 0, num: '01', title: 'Client Secret & Basic Auth', done: Boolean(clientSecret) },
+              { id: 1, num: '02', title: 'POST /token (M2M)', done: Boolean(m2mToken) },
+              { id: 2, num: '03', title: 'Bearer Access Token', done: Boolean(m2mToken) },
+              { id: 3, num: '04', title: 'Call Protected API', done: Boolean(m2mApiResponse) }
+            ]
+          : [
+              { id: 0, num: '01', title: 'Request Device Code', done: Boolean(deviceCode) },
+              { id: 1, num: '02', title: 'User Enters user_code', done: deviceApproved },
+              { id: 2, num: '03', title: 'Poll Token Endpoint', done: Boolean(deviceToken) },
+              { id: 3, num: '04', title: 'Device Token Issued', done: Boolean(deviceToken) }
+            ];
 
   $: recomputePkce(verifier, method);
 
   async function recomputePkce(v, m) {
     if (!v) {
       sha256Hex = '';
-      s256Challenge = '';
       challenge = '';
       return;
     }
     const res = await derivePkce(v, m);
     sha256Hex = res.sha256Hex;
-    s256Challenge = res.s256Challenge;
     challenge = res.challenge;
+  }
+
+  function switchProtocol(nextId) {
+    protocolId = nextId;
+    activeStep = 0;
   }
 
   function applyPreset(nextPreset) {
@@ -142,11 +166,20 @@
   function regenerateAll() {
     verifier = generateVerifier(Number(verifierLength));
     state = generateState();
+    nonce = generateState();
     authCode = '';
     callbackState = '';
     submittedVerifier = '';
     verifyResult = null;
-    toast({ title: 'Generated fresh code_verifier & state', duration: 1800 });
+    oidcResult = null;
+    clientSecret = makeClientSecret();
+    m2mToken = '';
+    m2mApiResponse = '';
+    deviceCode = '';
+    userCode = '';
+    deviceApproved = false;
+    deviceToken = '';
+    toast({ title: 'Regenerated cryptographic state', duration: 1800 });
   }
 
   function issueAuthCode() {
@@ -154,6 +187,7 @@
     callbackState = state;
     submittedVerifier = verifier;
     verifyResult = null;
+    oidcResult = null;
     activeStep = 2;
   }
 
@@ -161,6 +195,7 @@
     if (!authCode) authCode = generateAuthCode();
     callbackState = `${state.slice(0, -4)}evil`;
     verifyResult = null;
+    oidcResult = null;
     toast({ title: 'Simulated CSRF state mismatch', tone: 'danger', duration: 2200 });
   }
 
@@ -174,45 +209,90 @@
       authCode = generateAuthCode();
       callbackState = state;
     }
-    if (!submittedVerifier) {
-      submittedVerifier = verifier;
-    }
+    if (!submittedVerifier) submittedVerifier = verifier;
+
     if (callbackState !== state) {
-      verifyResult = {
-        ok: false,
-        computed: '',
-        reason: 'CSRF check failed: callback state does not match client state.'
-      };
+      const reason = 'CSRF check failed: callback state does not match client state.';
+      verifyResult = { ok: false, computed: '', reason };
+      oidcResult = { ok: false, reason };
       toast({ title: 'Exchange blocked: state mismatch', tone: 'danger', duration: 2400 });
       return;
     }
 
     const check = await derivePkce(submittedVerifier, method);
-    const matches = check.challenge === challenge;
-    if (matches) {
-      verifyResult = {
-        ok: true,
-        computed: check.challenge,
-        token: `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
-          JSON.stringify({ sub: 'usr_demo', scope: cfg.scope, pkce: method })
-        ).replace(/=+$/g, '')}.sig`
-      };
-      toast({ title: 'PKCE verified — access_token issued', tone: 'success', duration: 2200 });
+    if (check.challenge === challenge) {
+      const token = `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+        JSON.stringify({ sub: 'usr_9481a', scope: cfg.scope, pkce: method })
+      ).replace(/=+$/g, '')}.sig`;
+      verifyResult = { ok: true, computed: check.challenge, token };
+      if (protocolId === 'oidc') {
+        const idt = buildDemoIdToken({ clientId: cfg.clientId, nonce });
+        oidcResult = { ok: true, accessToken: token, ...idt };
+      }
+      toast({ title: 'Verified — token issued', tone: 'success', duration: 2000 });
     } else {
-      verifyResult = {
-        ok: false,
-        computed: check.challenge,
-        reason: '400 invalid_grant: SHA256(code_verifier) !== stored code_challenge.'
-      };
+      const reason = '400 invalid_grant: SHA256(code_verifier) !== stored code_challenge.';
+      verifyResult = { ok: false, computed: check.challenge, reason };
+      oidcResult = { ok: false, reason };
       toast({ title: '400 invalid_grant — verifier mismatch', tone: 'danger', duration: 2400 });
     }
   }
 
   function tamperVerifier() {
     const base = submittedVerifier || verifier;
-    const flipped = base[0] === 'A' ? 'B' : 'A';
-    submittedVerifier = flipped + base.slice(1);
+    submittedVerifier = (base[0] === 'A' ? 'B' : 'A') + base.slice(1);
     void runTokenExchange();
+  }
+
+  function runM2mToken() {
+    m2mToken = `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+      JSON.stringify({ sub: cfg.clientId, grant: 'client_credentials', scope: cfg.scope })
+    ).replace(/=+$/g, '')}.m2m_sig`;
+    activeStep = 2;
+    toast({ title: 'Issued M2M access_token', tone: 'success', duration: 1800 });
+  }
+
+  function callM2mApi() {
+    if (!m2mToken) runM2mToken();
+    m2mApiResponse = JSON.stringify(
+      { status: 200, client: cfg.clientId, scope: cfg.scope, items: ['svc-billing', 'svc-orders'] },
+      null,
+      2
+    );
+    activeStep = 3;
+    toast({ title: '200 OK from Resource API', tone: 'success', duration: 1800 });
+  }
+
+  function requestDeviceCode() {
+    deviceCode = makeDeviceCode();
+    userCode = makeUserCode();
+    deviceApproved = false;
+    deviceToken = '';
+    activeStep = 1;
+    toast({ title: `Issued user_code ${userCode}`, duration: 1800 });
+  }
+
+  function approveDevice() {
+    if (!deviceCode) requestDeviceCode();
+    deviceApproved = true;
+    activeStep = 2;
+    toast({ title: 'User approved device in browser', tone: 'success', duration: 1800 });
+  }
+
+  function pollDeviceToken() {
+    if (!deviceCode) {
+      requestDeviceCode();
+      return;
+    }
+    if (!deviceApproved) {
+      toast({ title: '400 authorization_pending — approve code first', tone: 'warning', duration: 2200 });
+      return;
+    }
+    deviceToken = `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+      JSON.stringify({ sub: 'usr_tv_01', grant: 'device_code', user_code: userCode })
+    ).replace(/=+$/g, '')}.dev_sig`;
+    activeStep = 3;
+    toast({ title: 'Device token issued!', tone: 'success', duration: 2000 });
   }
 
   function toggleMode() {
@@ -225,12 +305,44 @@
     }
   }
 
-  $: authorizeUrl = buildAuthorizeUrl(cfg, challenge, method, state);
+  $: authorizeScope =
+    protocolId === 'oidc' && !cfg.scope.includes('openid')
+      ? `openid ${cfg.scope}`.trim()
+      : cfg.scope;
+  $: authorizeUrl =
+    protocolId === 'oidc'
+      ? `${buildAuthorizeUrl({ ...cfg, scope: authorizeScope }, challenge, method, state)}&nonce=${encodeURIComponent(nonce)}`
+      : buildAuthorizeUrl(cfg, challenge, method, state);
   $: callbackUrl = authCode ? buildCallbackUrl(cfg.redirectUri, authCode, callbackState) : '';
   $: tokenCurl = buildTokenCurl(cfg, authCode || '<auth_code>', submittedVerifier || verifier);
+  $: m2mCurl = [
+    `curl -sS -X POST "${cfg.tokenEndpoint}" \\`,
+    `  -u "${cfg.clientId}:${clientSecret}" \\`,
+    `  -d "grant_type=client_credentials" \\`,
+    `  -d "scope=${cfg.scope}"`
+  ].join('\n');
+  $: deviceCurl = [
+    `curl -sS -X POST "${cfg.tokenEndpoint}" \\`,
+    `  -d "grant_type=urn:ietf:params:oauth:grant-type:device_code" \\`,
+    `  -d "client_id=${cfg.clientId}" \\`,
+    `  -d "device_code=${deviceCode || '<device_code>'}"`
+  ].join('\n');
 
   function getActiveCopyPayload() {
-    if (activeStep === 0) return { label: 'code_verifier & code_challenge', text: `code_verifier=${verifier}\ncode_challenge=${challenge}\ncode_challenge_method=${method}` };
+    if (protocolId === 'client_creds') {
+      if (activeStep <= 1) return { label: 'M2M Token cURL', text: m2mCurl };
+      return { label: 'M2M access_token', text: m2mToken || '<pending_token>' };
+    }
+    if (protocolId === 'device') {
+      if (activeStep <= 1) return { label: 'user_code', text: userCode || '<pending>' };
+      return { label: 'Device Poll cURL', text: deviceCurl };
+    }
+    if (activeStep === 0) {
+      return {
+        label: 'code_verifier & code_challenge',
+        text: `code_verifier=${verifier}\ncode_challenge=${challenge}\ncode_challenge_method=${method}`
+      };
+    }
     if (activeStep === 1) return { label: 'Authorization URL', text: authorizeUrl };
     if (activeStep === 2) return { label: 'Callback URL', text: callbackUrl || buildCallbackUrl(cfg.redirectUri, '<pending_code>', state) };
     return { label: 'Token cURL', text: tokenCurl };
@@ -251,15 +363,29 @@
   }
 
   function executeCurrentStep() {
-    if (activeStep === 0) {
-      activeStep = 1;
-    } else if (activeStep === 1) {
-      issueAuthCode();
-    } else if (activeStep === 2) {
-      if (!authCode) issueAuthCode();
-      else activeStep = 3;
-    } else if (activeStep === 3) {
-      void runTokenExchange();
+    if (protocolId === 'pkce' || protocolId === 'oidc') {
+      if (activeStep === 0) activeStep = 1;
+      else if (activeStep === 1) issueAuthCode();
+      else if (activeStep === 2) {
+        if (!authCode) issueAuthCode();
+        else activeStep = 3;
+      } else {
+        void runTokenExchange();
+      }
+      return;
+    }
+    if (protocolId === 'client_creds') {
+      if (activeStep === 0) activeStep = 1;
+      else if (activeStep === 1) runM2mToken();
+      else if (activeStep === 2) callM2mApi();
+      else callM2mApi();
+      return;
+    }
+    if (protocolId === 'device') {
+      if (activeStep === 0) requestDeviceCode();
+      else if (activeStep === 1) approveDevice();
+      else if (activeStep === 2) pollDeviceToken();
+      else pollDeviceToken();
     }
   }
 
@@ -279,6 +405,14 @@
       } else if (e.key === 'k' || e.key === 'ArrowUp') {
         e.preventDefault();
         activeStep = Math.max(0, activeStep - 1);
+      } else if (e.key === 'l' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const idx = PROTOCOLS.findIndex((p) => p.id === protocolId);
+        switchProtocol(PROTOCOLS[(idx + 1) % PROTOCOLS.length].id);
+      } else if (e.key === 'h' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const idx = PROTOCOLS.findIndex((p) => p.id === protocolId);
+        switchProtocol(PROTOCOLS[(idx - 1 + PROTOCOLS.length) % PROTOCOLS.length].id);
       } else if (e.key >= '1' && e.key <= '4') {
         e.preventDefault();
         activeStep = Number(e.key) - 1;
@@ -306,14 +440,30 @@
 
 <div class="flex min-h-screen flex-col bg-canvas font-mono text-ink">
   <header class="border-b border-line bg-canvas px-3 py-2.5 sm:px-5">
-    <div class="mx-auto flex max-w-6xl items-center justify-between gap-2">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2.5">
-        <span class="text-sm font-semibold text-ink sm:text-base">oauth-pkce-tui</span>
-        <span class="hidden text-xs text-ink-faint sm:inline">│ RFC 7636 · {method}</span>
+        <span class="text-sm font-semibold text-ink sm:text-base">auth-flow-tui</span>
+        <span class="hidden text-xs text-ink-faint md:inline">│ {currentProtocol.name} · {currentProtocol.rfc}</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Auth protocols (h/l)">
+        {#each PROTOCOLS as p}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={protocolId === p.id}
+            on:click={() => switchProtocol(p.id)}
+            class="rounded-ui border px-2 py-1 text-[11px] font-semibold transition-colors duration-fast {protocolId === p.id
+              ? 'border-ink-soft bg-surface text-ink'
+              : 'border-line bg-transparent text-ink-faint hover:text-ink'}"
+          >
+            {p.short}
+          </button>
+        {/each}
       </div>
 
       <div class="flex shrink-0 items-center gap-1.5">
-        <Button variant="ghost" size="sm" on:click={regenerateAll} title="Regenerate verifier (r)">
+        <Button variant="ghost" size="sm" on:click={regenerateAll} title="Regenerate state (r)">
           <RefreshCw class="h-3.5 w-3.5" />
           <span class="hidden sm:inline">Regen [r]</span>
         </Button>
@@ -343,7 +493,7 @@
   <main class="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-4 px-3 py-4 sm:px-5 lg:grid-cols-[310px_minmax(0,1fr)] lg:items-start">
     <aside class="space-y-4">
       <TuiBox title="EXCHANGE STEPS" rightLabel="j/k" active>
-        <nav aria-label="PKCE steps" class="space-y-1">
+        <nav aria-label="Protocol steps" class="space-y-1">
           {#each steps as step}
             <button
               type="button"
@@ -376,306 +526,354 @@
             on:change={(e) => applyPreset(e.detail?.value ?? e.target?.value)}
           />
 
-          <div>
-            <span class="mb-1 block text-[11px] uppercase tracking-wider text-ink-soft">
-              Verifier length
-            </span>
-            <SegmentedControl
-              options={lengthOptions}
-              bind:value={verifierLength}
-              label="Verifier length"
-              size="sm"
-              full
-              on:change={() => {
-                verifier = generateVerifier(Number(verifierLength));
-                verifyResult = null;
-              }}
-            />
-          </div>
+          {#if protocolId === 'pkce' || protocolId === 'oidc'}
+            <div>
+              <span class="mb-1 block text-[11px] uppercase tracking-wider text-ink-soft">
+                Verifier length
+              </span>
+              <SegmentedControl
+                options={lengthOptions}
+                bind:value={verifierLength}
+                label="Verifier length"
+                size="sm"
+                full
+                on:change={() => {
+                  verifier = generateVerifier(Number(verifierLength));
+                  verifyResult = null;
+                }}
+              />
+            </div>
 
-          <div>
-            <span class="mb-1 block text-[11px] uppercase tracking-wider text-ink-soft">
-              Challenge method
-            </span>
-            <SegmentedControl
-              options={methodOptions}
-              bind:value={method}
-              label="Challenge method"
-              size="sm"
-              full
-            />
-          </div>
+            <div>
+              <span class="mb-1 block text-[11px] uppercase tracking-wider text-ink-soft">
+                Challenge method
+              </span>
+              <SegmentedControl
+                options={methodOptions}
+                bind:value={method}
+                label="Challenge method"
+                size="sm"
+                full
+              />
+            </div>
+          {/if}
 
-          <TextField
-            label="client_id"
-            variant="boxed"
-            size="sm"
-            bind:value={cfg.clientId}
-          />
-
-          <TextField
-            label="redirect_uri"
-            variant="boxed"
-            size="sm"
-            bind:value={cfg.redirectUri}
-          />
+          <TextField label="client_id" variant="boxed" size="sm" bind:value={cfg.clientId} />
+          {#if protocolId === 'pkce' || protocolId === 'oidc'}
+            <TextField label="redirect_uri" variant="boxed" size="sm" bind:value={cfg.redirectUri} />
+          {/if}
         </div>
       </TuiBox>
     </aside>
 
     <section aria-label="Active step inspector" class="min-w-0 space-y-4">
-      {#if activeStep === 0}
-        <TuiBox title="STEP 01 · VERIFIER & CHALLENGE" rightLabel="CRYPTO.SUBTLE" active>
-          <div class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="text-xs text-ink-soft">
-                Client generates a high-entropy secret <code class="text-ink">code_verifier</code> and derives <code class="text-ink">code_challenge</code>.
-              </p>
-              <Badge tone={method === 'S256' ? 'success' : 'warning'}>
-                {method === 'S256' ? 'RFC 7636 Recommended' : 'Insecure plain'}
-              </Badge>
+      <TuiBox title="FLOW DIAGRAM · {currentProtocol.short}" rightLabel={currentProtocol.rfc}>
+        <p class="mb-2 text-[11px] text-ink-soft">{currentProtocol.summary}</p>
+        <div class="overflow-x-auto rounded-ui border border-line bg-canvas p-2.5 text-[11px] leading-relaxed">
+          {#each diagramLines as line}
+            <div class="whitespace-pre {line.step === -1
+              ? 'font-semibold text-ink-soft'
+              : line.step === activeStep
+                ? 'font-semibold text-ink'
+                : 'text-ink-faint'}">
+              {line.step === activeStep ? '▶' : ' '} {line.text}
             </div>
+          {/each}
+        </div>
+      </TuiBox>
 
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] uppercase tracking-wider text-ink-soft">
-                  1. code_verifier ({verifier.length} chars · kept secret on client)
-                </span>
-                <Button variant="ghost" size="sm" on:click={() => copyValue(verifier, 'verifier', 'code_verifier')}>
-                  {#if copiedKey === 'verifier'}
-                    <Check class="h-3.5 w-3.5" />
-                  {:else}
-                    <Copy class="h-3.5 w-3.5" />
-                  {/if}
-                  <span>Copy</span>
-                </Button>
-              </div>
-              <TextField
-                variant="boxed"
-                size="sm"
-                bind:value={verifier}
-              />
-            </div>
-
-            <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-              <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">
-                2. SHA-256 Digest (hex)
-              </div>
-              <div class="break-all text-ink-soft">{sha256Hex || '—'}</div>
-            </div>
-
-            <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-              <div class="mb-1 flex items-center justify-between">
-                <span class="text-[11px] uppercase tracking-wider text-ink-soft">
-                  3. code_challenge ({method})
-                </span>
-                <Button variant="ghost" size="sm" on:click={() => copyValue(challenge, 'challenge', 'code_challenge')}>
-                  {#if copiedKey === 'challenge'}
-                    <Check class="h-3.5 w-3.5" />
-                  {:else}
-                    <Copy class="h-3.5 w-3.5" />
-                  {/if}
-                  <span>Copy</span>
-                </Button>
-              </div>
-              <div class="break-all font-semibold text-ink">{challenge || '—'}</div>
-              <div class="mt-2 text-[11px] text-ink-faint">
-                {method === 'S256'
-                  ? 'Formula: BASE64URL(SHA256(ASCII(code_verifier))) — one-way hash sent in Step 02.'
-                  : 'Warning: plain sends raw verifier over the browser redirect.'}
-              </div>
-            </div>
-
-            <div class="flex flex-wrap justify-between gap-2 pt-1">
-              <Button variant="secondary" size="sm" on:click={regenerateAll}>
-                <RefreshCw class="h-3.5 w-3.5" />
-                <span>Regenerate [r]</span>
-              </Button>
-              <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>
-                <span>Next: Build Auth Request [j] →</span>
-              </Button>
-            </div>
-          </div>
-        </TuiBox>
-      {:else if activeStep === 1}
-        <TuiBox title="STEP 02 · AUTHORIZATION REQUEST" rightLabel="CLIENT -> AUTH" active>
-          <div class="space-y-4">
-            <p class="text-xs text-ink-soft">
-              Browser redirects user to the authorization endpoint. Notice <code class="text-ink">code_verifier</code> is <strong>not</strong> in this URL.
-            </p>
-
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <TextField label="auth_endpoint" variant="boxed" size="sm" bind:value={cfg.authEndpoint} />
-              <TextField label="scope" variant="boxed" size="sm" bind:value={cfg.scope} />
-            </div>
-
-            <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-              <div class="mb-2 flex items-center justify-between">
-                <span class="text-[11px] uppercase tracking-wider text-ink-soft">GET Authorize URL</span>
-                <Button variant="ghost" size="sm" on:click={() => copyValue(authorizeUrl, 'authurl', 'Authorize URL')}>
-                  {#if copiedKey === 'authurl'}
-                    <Check class="h-3.5 w-3.5" />
-                  {:else}
-                    <Copy class="h-3.5 w-3.5" />
-                  {/if}
-                  <span>Copy</span>
-                </Button>
-              </div>
-              <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{authorizeUrl}</pre>
-            </div>
-
-            <div class="rounded-ui border border-line bg-canvas p-3 text-xs space-y-1">
-              <div><span class="text-ink-faint">response_type:</span> <span class="text-ink">code</span></div>
-              <div><span class="text-ink-faint">state:</span> <span class="text-ink">{state}</span></div>
-              <div><span class="text-ink-faint">code_challenge_method:</span> <span class="text-ink">{method}</span></div>
-              <div class="break-all"><span class="text-ink-faint">code_challenge:</span> <span class="text-ink">{challenge}</span></div>
-            </div>
-
-            <div class="flex flex-wrap justify-between gap-2 pt-1">
-              <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>
-                ← Prev [k]
-              </Button>
-              <Button variant="primary" size="sm" on:click={issueAuthCode}>
-                <span>Simulate User Consent & Redirect [Enter] →</span>
-              </Button>
-            </div>
-          </div>
-        </TuiBox>
-      {:else if activeStep === 2}
-        <TuiBox title="STEP 03 · AUTHORIZATION CALLBACK" rightLabel="AUTH -> CLIENT" active>
-          <div class="space-y-4">
-            {#if !authCode}
-              <p class="text-xs text-ink-soft">
-                Auth server has not issued a one-time authorization code yet.
-              </p>
-              <Button variant="primary" size="sm" on:click={issueAuthCode}>
-                Issue Authorization Code [Enter]
-              </Button>
-            {:else}
+      {#if protocolId === 'pkce' || protocolId === 'oidc'}
+        {#if activeStep === 0}
+          <TuiBox title="STEP 01 · VERIFIER & CHALLENGE" rightLabel="CRYPTO.SUBTLE" active>
+            <div class="space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-xs text-ink-soft">
-                  Auth server stores <code class="text-ink">code_challenge</code> bound to <code class="text-ink">code</code> and redirects back.
+                  Client generates <code class="text-ink">code_verifier</code> and derives <code class="text-ink">code_challenge</code>{protocolId === 'oidc' ? ' + nonce' : ''}.
                 </p>
-                <Badge tone={callbackState === state ? 'success' : 'danger'}>
-                  {callbackState === state ? 'STATE MATCH ✓' : 'CSRF STATE MISMATCH ✗'}
+                <Badge tone={method === 'S256' ? 'success' : 'warning'}>
+                  {method === 'S256' ? 'RFC 7636 Recommended' : 'Insecure plain'}
                 </Badge>
               </div>
 
-              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-soft">Redirect Callback URL</div>
-                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{callbackUrl}</pre>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] uppercase tracking-wider text-ink-soft">
+                    1. code_verifier ({verifier.length} chars · kept secret on client)
+                  </span>
+                  <Button variant="ghost" size="sm" on:click={() => copyValue(verifier, 'verifier', 'code_verifier')}>
+                    {#if copiedKey === 'verifier'}<Check class="h-3.5 w-3.5" />{:else}<Copy class="h-3.5 w-3.5" />{/if}
+                    <span>Copy</span>
+                  </Button>
+                </div>
+                <TextField variant="boxed" size="sm" bind:value={verifier} />
               </div>
 
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="text-[11px] uppercase tracking-wider text-ink-faint">Expected state</div>
-                  <div class="mt-1 break-all text-ink">{state}</div>
+              {#if protocolId === 'oidc'}
+                <TextField label="OIDC nonce (binds ID Token to this session)" variant="boxed" size="sm" bind:value={nonce} />
+              {/if}
+
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">2. SHA-256 Digest (hex)</div>
+                <div class="break-all text-ink-soft">{sha256Hex || '—'}</div>
+              </div>
+
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 flex items-center justify-between">
+                  <span class="text-[11px] uppercase tracking-wider text-ink-soft">3. code_challenge ({method})</span>
+                  <Button variant="ghost" size="sm" on:click={() => copyValue(challenge, 'challenge', 'code_challenge')}>
+                    {#if copiedKey === 'challenge'}<Check class="h-3.5 w-3.5" />{:else}<Copy class="h-3.5 w-3.5" />{/if}
+                    <span>Copy</span>
+                  </Button>
                 </div>
-                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="text-[11px] uppercase tracking-wider text-ink-faint">Returned state</div>
-                  <div class="mt-1 break-all {callbackState === state ? 'text-good-text' : 'text-danger-text'}">{callbackState}</div>
-                </div>
+                <div class="break-all font-semibold text-ink">{challenge || '—'}</div>
               </div>
 
               <div class="flex flex-wrap justify-between gap-2 pt-1">
-                <div class="flex gap-2">
-                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
-                  {#if callbackState === state}
-                    <Button variant="secondary" size="sm" on:click={tamperCallbackState}>
-                      Simulate CSRF Tamper
-                    </Button>
-                  {:else}
-                    <Button variant="secondary" size="sm" on:click={restoreCallbackState}>
-                      Restore Valid State
-                    </Button>
-                  {/if}
-                </div>
-                <Button variant="primary" size="sm" on:click={() => (activeStep = 3)}>
-                  <span>Next: Token Exchange [j] →</span>
+                <Button variant="secondary" size="sm" on:click={regenerateAll}>
+                  <RefreshCw class="h-3.5 w-3.5" />
+                  <span>Regenerate [r]</span>
+                </Button>
+                <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>
+                  <span>Next: Build Auth Request [j] →</span>
                 </Button>
               </div>
-            {/if}
-          </div>
-        </TuiBox>
-      {:else}
-        <TuiBox title="STEP 04 · TOKEN EXCHANGE & S256 VERIFY" rightLabel="CLIENT -> TOKEN" active>
-          <div class="space-y-4">
-            <p class="text-xs text-ink-soft">
-              Client sends <code class="text-ink">code</code> + original <code class="text-ink">code_verifier</code>. Server hashes it and checks against stored <code class="text-ink">code_challenge</code>.
-            </p>
-
-            <TextField
-              label="token_endpoint"
-              variant="boxed"
-              size="sm"
-              bind:value={cfg.tokenEndpoint}
-            />
-
-            <TextField
-              label="Submitted code_verifier (try editing to test rejection)"
-              variant="boxed"
-              size="sm"
-              bind:value={submittedVerifier}
-              placeholder={verifier}
-            />
-
-            <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-              <div class="mb-2 flex items-center justify-between">
-                <span class="text-[11px] uppercase tracking-wider text-ink-soft">Token Request (cURL)</span>
-                <Button variant="ghost" size="sm" on:click={() => copyValue(tokenCurl, 'curl', 'Token cURL')}>
-                  {#if copiedKey === 'curl'}
-                    <Check class="h-3.5 w-3.5" />
-                  {:else}
-                    <Copy class="h-3.5 w-3.5" />
-                  {/if}
-                  <span>Copy</span>
-                </Button>
-              </div>
-              <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{tokenCurl}</pre>
             </div>
+          </TuiBox>
+        {:else if activeStep === 1}
+          <TuiBox title="STEP 02 · AUTHORIZATION REQUEST" rightLabel="CLIENT -> AUTH" active>
+            <div class="space-y-4">
+              <p class="text-xs text-ink-soft">
+                Browser redirects user to the authorization endpoint. <code class="text-ink">code_verifier</code> never leaves the client.
+              </p>
 
-            {#if verifyResult}
-              <div class="rounded-ui border p-3 text-xs {verifyResult.ok ? 'border-line bg-canvas' : 'border-danger bg-canvas'}">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <TextField label="auth_endpoint" variant="boxed" size="sm" bind:value={cfg.authEndpoint} />
+                <TextField label="scope" variant="boxed" size="sm" bind:value={cfg.scope} />
+              </div>
+
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
                 <div class="mb-2 flex items-center justify-between">
-                  <span class="font-semibold {verifyResult.ok ? 'text-good-text' : 'text-danger-text'}">
-                    {verifyResult.ok ? '200 OK · PKCE VERIFIED' : '400 INVALID_GRANT'}
-                  </span>
-                  <Badge tone={verifyResult.ok ? 'success' : 'danger'}>
-                    {verifyResult.ok ? 'MATCH ✓' : 'REJECTED ✗'}
+                  <span class="text-[11px] uppercase tracking-wider text-ink-soft">GET Authorize URL</span>
+                  <Button variant="ghost" size="sm" on:click={() => copyValue(authorizeUrl, 'authurl', 'Authorize URL')}>
+                    {#if copiedKey === 'authurl'}<Check class="h-3.5 w-3.5" />{:else}<Copy class="h-3.5 w-3.5" />{/if}
+                    <span>Copy</span>
+                  </Button>
+                </div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{authorizeUrl}</pre>
+              </div>
+
+              <div class="flex flex-wrap justify-between gap-2 pt-1">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev [k]</Button>
+                <Button variant="primary" size="sm" on:click={issueAuthCode}>
+                  <span>Simulate Consent &amp; Redirect [Enter] →</span>
+                </Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 2}
+          <TuiBox title="STEP 03 · AUTHORIZATION CALLBACK" rightLabel="AUTH -> CLIENT" active>
+            <div class="space-y-4">
+              {#if !authCode}
+                <p class="text-xs text-ink-soft">Auth server has not issued a one-time authorization code yet.</p>
+                <Button variant="primary" size="sm" on:click={issueAuthCode}>Issue Authorization Code [Enter]</Button>
+              {:else}
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-xs text-ink-soft">Auth server binds <code class="text-ink">code_challenge</code> to <code class="text-ink">code</code> and redirects back.</p>
+                  <Badge tone={callbackState === state ? 'success' : 'danger'}>
+                    {callbackState === state ? 'STATE MATCH ✓' : 'CSRF STATE MISMATCH ✗'}
                   </Badge>
                 </div>
 
-                {#if verifyResult.ok}
-                  <div class="space-y-1.5 text-ink-soft">
-                    <div class="break-all"><span class="text-ink-faint">Derived challenge:</span> {verifyResult.computed}</div>
-                    <div class="break-all"><span class="text-ink-faint">Stored challenge: </span> {challenge}</div>
-                    <div class="break-all pt-1 text-ink"><span class="text-ink-faint">access_token: </span> {verifyResult.token}</div>
-                  </div>
-                {:else}
-                  <p class="text-danger-text">{verifyResult.reason}</p>
-                  {#if verifyResult.computed}
-                    <div class="mt-2 space-y-1 text-ink-faint">
-                      <div class="break-all">Derived: {verifyResult.computed}</div>
-                      <div class="break-all">Stored:  {challenge}</div>
-                    </div>
-                  {/if}
-                {/if}
-              </div>
-            {/if}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-soft">Redirect Callback URL</div>
+                  <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{callbackUrl}</pre>
+                </div>
 
-            <div class="flex flex-wrap justify-between gap-2 pt-1">
-              <div class="flex flex-wrap gap-2">
-                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
-                <Button variant="secondary" size="sm" on:click={tamperVerifier}>
-                  Simulate Wrong Verifier
-                </Button>
-              </div>
-              <Button variant="primary" size="sm" on:click={runTokenExchange}>
-                Exchange &amp; Verify [Enter]
-              </Button>
+                <div class="flex flex-wrap justify-between gap-2 pt-1">
+                  <div class="flex gap-2">
+                    <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
+                    {#if callbackState === state}
+                      <Button variant="secondary" size="sm" on:click={tamperCallbackState}>Simulate CSRF Tamper</Button>
+                    {:else}
+                      <Button variant="secondary" size="sm" on:click={restoreCallbackState}>Restore Valid State</Button>
+                    {/if}
+                  </div>
+                  <Button variant="primary" size="sm" on:click={() => (activeStep = 3)}>
+                    <span>Next: Token Exchange [j] →</span>
+                  </Button>
+                </div>
+              {/if}
             </div>
-          </div>
-        </TuiBox>
+          </TuiBox>
+        {:else}
+          <TuiBox title="STEP 04 · TOKEN EXCHANGE & VERIFY" rightLabel="CLIENT -> TOKEN" active>
+            <div class="space-y-4">
+              <TextField label="token_endpoint" variant="boxed" size="sm" bind:value={cfg.tokenEndpoint} />
+              <TextField label="Submitted code_verifier (edit to test rejection)" variant="boxed" size="sm" bind:value={submittedVerifier} placeholder={verifier} />
+
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-2 flex items-center justify-between">
+                  <span class="text-[11px] uppercase tracking-wider text-ink-soft">Token Request (cURL)</span>
+                  <Button variant="ghost" size="sm" on:click={() => copyValue(tokenCurl, 'curl', 'Token cURL')}>
+                    {#if copiedKey === 'curl'}<Check class="h-3.5 w-3.5" />{:else}<Copy class="h-3.5 w-3.5" />{/if}
+                    <span>Copy</span>
+                  </Button>
+                </div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{tokenCurl}</pre>
+              </div>
+
+              {#if verifyResult}
+                <div class="rounded-ui border p-3 text-xs {verifyResult.ok ? 'border-line bg-canvas' : 'border-danger bg-canvas'}">
+                  <div class="mb-2 flex items-center justify-between">
+                    <span class="font-semibold {verifyResult.ok ? 'text-good-text' : 'text-danger-text'}">
+                      {verifyResult.ok ? '200 OK · PKCE VERIFIED' : '400 INVALID_GRANT'}
+                    </span>
+                    <Badge tone={verifyResult.ok ? 'success' : 'danger'}>
+                      {verifyResult.ok ? 'MATCH ✓' : 'REJECTED ✗'}
+                    </Badge>
+                  </div>
+                  {#if verifyResult.ok}
+                    <div class="space-y-1.5 text-ink-soft">
+                      <div class="break-all"><span class="text-ink-faint">Derived challenge:</span> {verifyResult.computed}</div>
+                      <div class="break-all"><span class="text-ink-faint">Stored challenge: </span> {challenge}</div>
+                      <div class="break-all pt-1 text-ink"><span class="text-ink-faint">access_token: </span> {verifyResult.token}</div>
+                      {#if protocolId === 'oidc' && oidcResult?.ok}
+                        <div class="mt-2 border-t border-line pt-2">
+                          <div class="mb-1 font-semibold text-ink">Decoded id_token (JWT) Claims:</div>
+                          <pre class="whitespace-pre-wrap break-all text-[11px] text-ink-soft">{JSON.stringify(oidcResult.payload, null, 2)}</pre>
+                        </div>
+                      {/if}
+                    </div>
+                  {:else}
+                    <p class="text-danger-text">{verifyResult.reason}</p>
+                  {/if}
+                </div>
+              {/if}
+
+              <div class="flex flex-wrap justify-between gap-2 pt-1">
+                <div class="flex flex-wrap gap-2">
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
+                  <Button variant="secondary" size="sm" on:click={tamperVerifier}>Simulate Wrong Verifier</Button>
+                </div>
+                <Button variant="primary" size="sm" on:click={runTokenExchange}>Exchange &amp; Verify [Enter]</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {/if}
+      {:else if protocolId === 'client_creds'}
+        {#if activeStep === 0}
+          <TuiBox title="STEP 01 · CLIENT CREDENTIALS" rightLabel="BACKEND ONLY" active>
+            <div class="space-y-4">
+              <p class="text-xs text-ink-soft">Machine-to-machine services authenticate directly with <code class="text-ink">client_id</code> and <code class="text-ink">client_secret</code>.</p>
+              <TextField label="client_secret (kept on backend)" variant="boxed" size="sm" bind:value={clientSecret} />
+              <TextField label="scope" variant="boxed" size="sm" bind:value={cfg.scope} />
+              <div class="flex justify-end">
+                <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>Next: Token Request [j] →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 1}
+          <TuiBox title="STEP 02 · POST /TOKEN (M2M)" rightLabel="SERVICE -> AUTH" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{m2mCurl}</pre>
+              </div>
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev [k]</Button>
+                <Button variant="primary" size="sm" on:click={runM2mToken}>Execute Token Request [Enter] →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 2}
+          <TuiBox title="STEP 03 · M2M ACCESS TOKEN" rightLabel="AUTH -> SERVICE" active>
+            <div class="space-y-4">
+              {#if !m2mToken}
+                <Button variant="primary" size="sm" on:click={runM2mToken}>Issue M2M Token [Enter]</Button>
+              {:else}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 text-good-text font-semibold">200 OK · Bearer Token Issued</div>
+                  <div class="break-all text-ink">{m2mToken}</div>
+                </div>
+                <div class="flex justify-between">
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
+                  <Button variant="primary" size="sm" on:click={callM2mApi}>Call Protected API [Enter] →</Button>
+                </div>
+              {/if}
+            </div>
+          </TuiBox>
+        {:else}
+          <TuiBox title="STEP 04 · PROTECTED RESOURCE CALL" rightLabel="SERVICE -> API" active>
+            <div class="space-y-4">
+              {#if !m2mApiResponse}
+                <Button variant="primary" size="sm" on:click={callM2mApi}>Call API with Bearer Token [Enter]</Button>
+              {:else}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 text-good-text font-semibold">GET /v1/data · 200 OK</div>
+                  <pre class="whitespace-pre-wrap text-ink-soft">{m2mApiResponse}</pre>
+                </div>
+              {/if}
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
+                <Button variant="secondary" size="sm" on:click={regenerateAll}>Reset [r]</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {/if}
+      {:else}
+        {#if activeStep === 0}
+          <TuiBox title="STEP 01 · REQUEST DEVICE CODE" rightLabel="CLI / TV -> AUTH" active>
+            <div class="space-y-4">
+              <p class="text-xs text-ink-soft">Device has no browser; it asks the auth server for a <code class="text-ink">device_code</code> and short <code class="text-ink">user_code</code>.</p>
+              <Button variant="primary" size="sm" on:click={requestDeviceCode}>POST /device/code [Enter] →</Button>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 1}
+          <TuiBox title="STEP 02 · USER ENTERS CODE" rightLabel="SECONDARY BROWSER" active>
+            <div class="space-y-4">
+              {#if !userCode}
+                <Button variant="primary" size="sm" on:click={requestDeviceCode}>Request Device Code First</Button>
+              {:else}
+                <div class="rounded-ui border border-line bg-canvas p-4 text-center">
+                  <div class="text-[11px] uppercase tracking-wider text-ink-faint">Visit auth.example.com/device and enter:</div>
+                  <div class="mt-2 text-2xl font-bold tracking-widest text-ink">{userCode}</div>
+                </div>
+                <div class="flex justify-between">
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev [k]</Button>
+                  <Button variant="primary" size="sm" on:click={approveDevice}>Simulate User Approval [Enter] →</Button>
+                </div>
+              {/if}
+            </div>
+          </TuiBox>
+        {:else if activeStep === 2}
+          <TuiBox title="STEP 03 · POLL TOKEN ENDPOINT" rightLabel="CLI / TV -> AUTH" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{deviceCurl}</pre>
+              </div>
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev [k]</Button>
+                <Button variant="primary" size="sm" on:click={pollDeviceToken}>Poll /oauth/token [Enter] →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else}
+          <TuiBox title="STEP 04 · DEVICE TOKEN ISSUED" rightLabel="AUTH -> CLI / TV" active>
+            <div class="space-y-4">
+              {#if !deviceToken}
+                <Button variant="primary" size="sm" on:click={pollDeviceToken}>Poll Token [Enter]</Button>
+              {:else}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 text-good-text font-semibold">200 OK · Device Authorized</div>
+                  <div class="break-all text-ink">{deviceToken}</div>
+                </div>
+              {/if}
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev [k]</Button>
+                <Button variant="secondary" size="sm" on:click={regenerateAll}>Reset [r]</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {/if}
       {/if}
     </section>
   </main>
@@ -683,12 +881,11 @@
   <footer class="border-t border-line bg-surface px-3 py-2 font-mono text-[11px] text-ink-soft sm:px-5">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-3">
-        <span class="font-semibold text-ink">STEP 0{activeStep + 1}/04</span>
-        <span>METHOD {method}</span>
-        <span>{verifyResult?.ok ? 'TOKEN: ISSUED' : authCode ? 'CODE: READY' : 'IDLE'}</span>
+        <span class="font-semibold text-ink">{currentProtocol.short} · STEP 0{activeStep + 1}/04</span>
+        <span>{verifyResult?.ok || m2mApiResponse || deviceToken ? 'VERIFIED ✓' : 'INTERACTIVE'}</span>
       </div>
       <div class="text-ink-faint">
-        <span>j/k step</span> · <span>1-4 jump</span> · <span>Enter run</span> · <span>r regen</span> · <span>c copy</span> · <span>t theme</span>
+        <span>j/k step</span> · <span>h/l protocol</span> · <span>1-4 jump</span> · <span>Enter run</span> · <span>r regen</span> · <span>c copy</span> · <span>t theme</span>
       </div>
     </div>
   </footer>
