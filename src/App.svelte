@@ -443,7 +443,7 @@
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2.5">
         <span class="text-sm font-semibold text-ink sm:text-base">auth-flow-tui</span>
-        <span class="hidden text-xs text-ink-faint md:inline">│ {currentProtocol.name} · {currentProtocol.rfc}</span>
+        <span class="hidden text-xs text-ink-faint md:inline">│ {currentProtocol.name} ({currentProtocol.rfc})</span>
       </div>
 
       <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Auth protocols (h/l)">
@@ -567,7 +567,7 @@
     </aside>
 
     <section aria-label="Active step inspector" class="min-w-0 space-y-4">
-      <TuiBox title="FLOW DIAGRAM · {currentProtocol.short}" rightLabel={currentProtocol.rfc}>
+      <TuiBox title="FLOW DIAGRAM / {currentProtocol.short}" rightLabel={currentProtocol.rfc}>
         <p class="mb-2 text-[11px] text-ink-soft">{currentProtocol.summary}</p>
         <div class="overflow-x-auto rounded-ui border border-line bg-canvas p-2.5 text-[11px] leading-relaxed">
           {#each diagramLines as line}
@@ -584,7 +584,7 @@
 
       {#if protocolId === 'pkce' || protocolId === 'oidc'}
         {#if activeStep === 0}
-          <TuiBox title="STEP 01 · VERIFIER & CHALLENGE" rightLabel="CRYPTO.SUBTLE" active>
+          <TuiBox title="STEP 01 / VERIFIER & CHALLENGE" rightLabel="CRYPTO.SUBTLE" active>
             <div class="space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="text-xs text-ink-soft">
@@ -598,7 +598,7 @@
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between">
                   <span class="text-[11px] uppercase tracking-wider text-ink-soft">
-                    1. code_verifier ({verifier.length} chars · kept secret on client)
+                    1. code_verifier ({verifier.length} chars / kept secret on client)
                   </span>
                   <Button variant="ghost" size="sm" on:click={() => copyValue(verifier, 'verifier', 'code_verifier')}>
                     {#if copiedKey === 'verifier'}<Check class="h-3.5 w-3.5" />{:else}<Copy class="h-3.5 w-3.5" />{/if}
@@ -640,7 +640,7 @@
             </div>
           </TuiBox>
         {:else if activeStep === 1}
-          <TuiBox title="STEP 02 · AUTHORIZATION REQUEST" rightLabel="CLIENT -> AUTH" active>
+          <TuiBox title="STEP 02 / AUTHORIZATION REQUEST" rightLabel="CLIENT -> AUTH" active>
             <div class="space-y-4">
               <p class="text-xs text-ink-soft">
                 Browser redirects user to the authorization endpoint. <code class="text-ink">code_verifier</code> never leaves the client.
@@ -671,7 +671,7 @@
             </div>
           </TuiBox>
         {:else if activeStep === 2}
-          <TuiBox title="STEP 03 · AUTHORIZATION CALLBACK" rightLabel="AUTH -> CLIENT" active>
+          <TuiBox title="STEP 03 / AUTHORIZATION CALLBACK" rightLabel="AUTH -> CLIENT" active>
             <div class="space-y-4">
               {#if !authCode}
                 <p class="text-xs text-ink-soft">Auth server has not issued a one-time authorization code yet.</p>
@@ -706,7 +706,7 @@
             </div>
           </TuiBox>
         {:else}
-          <TuiBox title="STEP 04 · TOKEN EXCHANGE & VERIFY" rightLabel="CLIENT -> TOKEN" active>
+          <TuiBox title="STEP 04 / TOKEN EXCHANGE & VERIFY" rightLabel="CLIENT -> TOKEN" active>
             <div class="space-y-4">
               <TextField label="token_endpoint" variant="boxed" size="sm" bind:value={cfg.tokenEndpoint} />
               <TextField label="Submitted code_verifier (edit to test rejection)" variant="boxed" size="sm" bind:value={submittedVerifier} placeholder={verifier} />
@@ -726,7 +726,7 @@
                 <div class="rounded-ui border p-3 text-xs {verifyResult.ok ? 'border-line bg-canvas' : 'border-danger bg-canvas'}">
                   <div class="mb-2 flex items-center justify-between">
                     <span class="font-semibold {verifyResult.ok ? 'text-good-text' : 'text-danger-text'}">
-                      {verifyResult.ok ? '200 OK · PKCE VERIFIED' : '400 INVALID_GRANT'}
+                      {verifyResult.ok ? '200 OK / PKCE VERIFIED' : '400 INVALID_GRANT'}
                     </span>
                     <Badge tone={verifyResult.ok ? 'success' : 'danger'}>
                       {verifyResult.ok ? 'MATCH ✓' : 'REJECTED ✗'}
@@ -762,7 +762,7 @@
         {/if}
       {:else if protocolId === 'client_creds'}
         {#if activeStep === 0}
-          <TuiBox title="STEP 01 · CLIENT CREDENTIALS" rightLabel="BACKEND ONLY" active>
+          <TuiBox title="STEP 01 / CLIENT CREDENTIALS" rightLabel="BACKEND ONLY" active>
             <div class="space-y-4">
               <p class="text-xs text-ink-soft">Machine-to-machine services authenticate directly with <code class="text-ink">client_id</code> and <code class="text-ink">client_secret</code>.</p>
               <TextField label="client_secret (kept on backend)" variant="boxed" size="sm" bind:value={clientSecret} />
@@ -773,7 +773,7 @@
             </div>
           </TuiBox>
         {:else if activeStep === 1}
-          <TuiBox title="STEP 02 · POST /TOKEN (M2M)" rightLabel="SERVICE -> AUTH" active>
+          <TuiBox title="STEP 02 / POST /TOKEN (M2M)" rightLabel="SERVICE -> AUTH" active>
             <div class="space-y-4">
               <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
                 <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{m2mCurl}</pre>
@@ -785,13 +785,13 @@
             </div>
           </TuiBox>
         {:else if activeStep === 2}
-          <TuiBox title="STEP 03 · M2M ACCESS TOKEN" rightLabel="AUTH -> SERVICE" active>
+          <TuiBox title="STEP 03 / M2M ACCESS TOKEN" rightLabel="AUTH -> SERVICE" active>
             <div class="space-y-4">
               {#if !m2mToken}
                 <Button variant="primary" size="sm" on:click={runM2mToken}>Issue M2M Token [Enter]</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 text-good-text font-semibold">200 OK · Bearer Token Issued</div>
+                  <div class="mb-1 text-good-text font-semibold">200 OK / Bearer Token Issued</div>
                   <div class="break-all text-ink">{m2mToken}</div>
                 </div>
                 <div class="flex justify-between">
@@ -802,13 +802,13 @@
             </div>
           </TuiBox>
         {:else}
-          <TuiBox title="STEP 04 · PROTECTED RESOURCE CALL" rightLabel="SERVICE -> API" active>
+          <TuiBox title="STEP 04 / PROTECTED RESOURCE CALL" rightLabel="SERVICE -> API" active>
             <div class="space-y-4">
               {#if !m2mApiResponse}
                 <Button variant="primary" size="sm" on:click={callM2mApi}>Call API with Bearer Token [Enter]</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 text-good-text font-semibold">GET /v1/data · 200 OK</div>
+                  <div class="mb-1 text-good-text font-semibold">GET /v1/data / 200 OK</div>
                   <pre class="whitespace-pre-wrap text-ink-soft">{m2mApiResponse}</pre>
                 </div>
               {/if}
@@ -821,14 +821,14 @@
         {/if}
       {:else}
         {#if activeStep === 0}
-          <TuiBox title="STEP 01 · REQUEST DEVICE CODE" rightLabel="CLI / TV -> AUTH" active>
+          <TuiBox title="STEP 01 / REQUEST DEVICE CODE" rightLabel="CLI / TV -> AUTH" active>
             <div class="space-y-4">
               <p class="text-xs text-ink-soft">Device has no browser; it asks the auth server for a <code class="text-ink">device_code</code> and short <code class="text-ink">user_code</code>.</p>
               <Button variant="primary" size="sm" on:click={requestDeviceCode}>POST /device/code [Enter] →</Button>
             </div>
           </TuiBox>
         {:else if activeStep === 1}
-          <TuiBox title="STEP 02 · USER ENTERS CODE" rightLabel="SECONDARY BROWSER" active>
+          <TuiBox title="STEP 02 / USER ENTERS CODE" rightLabel="SECONDARY BROWSER" active>
             <div class="space-y-4">
               {#if !userCode}
                 <Button variant="primary" size="sm" on:click={requestDeviceCode}>Request Device Code First</Button>
@@ -845,7 +845,7 @@
             </div>
           </TuiBox>
         {:else if activeStep === 2}
-          <TuiBox title="STEP 03 · POLL TOKEN ENDPOINT" rightLabel="CLI / TV -> AUTH" active>
+          <TuiBox title="STEP 03 / POLL TOKEN ENDPOINT" rightLabel="CLI / TV -> AUTH" active>
             <div class="space-y-4">
               <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
                 <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{deviceCurl}</pre>
@@ -857,13 +857,13 @@
             </div>
           </TuiBox>
         {:else}
-          <TuiBox title="STEP 04 · DEVICE TOKEN ISSUED" rightLabel="AUTH -> CLI / TV" active>
+          <TuiBox title="STEP 04 / DEVICE TOKEN ISSUED" rightLabel="AUTH -> CLI / TV" active>
             <div class="space-y-4">
               {#if !deviceToken}
                 <Button variant="primary" size="sm" on:click={pollDeviceToken}>Poll Token [Enter]</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 text-good-text font-semibold">200 OK · Device Authorized</div>
+                  <div class="mb-1 text-good-text font-semibold">200 OK / Device Authorized</div>
                   <div class="break-all text-ink">{deviceToken}</div>
                 </div>
               {/if}
@@ -881,11 +881,11 @@
   <footer class="border-t border-line bg-surface px-3 py-2 font-mono text-[11px] text-ink-soft sm:px-5">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-3">
-        <span class="font-semibold text-ink">{currentProtocol.short} · STEP 0{activeStep + 1}/04</span>
+        <span class="font-semibold text-ink">{currentProtocol.short} / STEP 0{activeStep + 1}/04</span>
         <span>{verifyResult?.ok || m2mApiResponse || deviceToken ? 'VERIFIED ✓' : 'INTERACTIVE'}</span>
       </div>
-      <div class="text-ink-faint">
-        <span>j/k step</span> · <span>h/l protocol</span> · <span>1-4 jump</span> · <span>Enter run</span> · <span>r regen</span> · <span>c copy</span> · <span>t theme</span>
+      <div class="flex flex-wrap gap-3 text-ink-faint">
+        <span>j/k step</span> / <span>h/l protocol</span> / <span>1-4 jump</span> / <span>Enter run</span> / <span>r regen</span> / <span>c copy</span> / <span>t theme</span>
       </div>
     </div>
   </footer>

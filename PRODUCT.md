@@ -36,7 +36,7 @@ Static web application deployed on GitHub Pages (`https://aa-blinov.github.io/oa
 ## Evidence on Hand
 
 - `svelte-check` passed with `0 errors and 0 warnings` and `vite build` succeeded cleanly.
-- Keyboard-driven `j`/`k` and `Enter` walkthrough from Step 01 to `200 OK · PKCE VERIFIED`, plus `390×844` mobile layout verified in Playwright.
+- Keyboard-driven `j`/`k` and `Enter` walkthrough from Step 01 to `200 OK - PKCE VERIFIED`, plus `390×844` mobile layout verified in Playwright.
 
 ## Product Principles
 
