@@ -798,11 +798,15 @@
         {:else}
           <TuiBox title="STEP 04 / PROTECTED RESOURCE CALL" rightLabel="SERVICE -> API" active>
             <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (cURL)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">curl -sS -H "Authorization: Bearer {m2mToken || '<access_token>'}" https://api.example.com/v1/data</pre>
+              </div>
               {#if !m2mApiResponse}
                 <Button variant="primary" size="sm" on:click={callM2mApi}>Call API with Bearer Token [Enter]</Button>
               {:else}
                 <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
-                  <div class="mb-1 text-good-text font-semibold">GET /v1/data / 200 OK</div>
+                  <div class="mb-1 text-good-text font-semibold">Response / 200 OK</div>
                   <pre class="whitespace-pre-wrap text-ink-soft">{m2mApiResponse}</pre>
                 </div>
               {/if}
@@ -818,6 +822,16 @@
           <TuiBox title="STEP 01 / REQUEST DEVICE CODE" rightLabel="CLI / TV -> AUTH" active>
             <div class="space-y-4">
               <p class="text-xs text-ink-soft">Device has no browser; it asks the auth server for a <code class="text-ink">device_code</code> and short <code class="text-ink">user_code</code>.</p>
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (cURL)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">curl -sS -X POST "https://auth.example.com/oauth/device/code" -d "client_id={cfg.clientId}&amp;scope={cfg.scope}"</pre>
+              </div>
+              {#if deviceCode}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 text-good-text font-semibold">Response / 200 OK</div>
+                  <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ device_code: deviceCode, user_code: userCode, verification_uri: 'https://auth.example.com/device', interval: 5 }, null, 2)}</pre>
+                </div>
+              {/if}
               <Button variant="primary" size="sm" on:click={requestDeviceCode}>POST /device/code [Enter] →</Button>
             </div>
           </TuiBox>

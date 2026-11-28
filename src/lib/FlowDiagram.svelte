@@ -113,7 +113,7 @@
                 {#if isActive}
                   <span
                     aria-hidden="true"
-                    class="pointer-events-none absolute top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-ink {goRight ? 'flow-packet-right' : 'flow-packet-left'}"
+                    class="pointer-events-none absolute top-1/2 z-20 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-ink {goRight ? 'flow-packet-right' : 'flow-packet-left'}"
                   ></span>
                 {/if}
                 <div
