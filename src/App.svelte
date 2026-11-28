@@ -9,7 +9,7 @@
     Toaster,
     toast
   } from '@monos/ui';
-  import { Check, Copy, Moon, RefreshCw, Sun } from 'lucide-svelte';
+  import { BookOpen, Check, Copy, Moon, RefreshCw, Sun } from 'lucide-svelte';
   import TuiBox from './lib/TuiBox.svelte';
   import FlowDiagram from './lib/FlowDiagram.svelte';
   import {
@@ -24,6 +24,7 @@
   } from './lib/pkce.js';
   import {
     PROTOCOLS,
+    STEP_GUIDES,
     buildDemoIdToken,
     makeClientSecret,
     makeDeviceCode,
@@ -85,6 +86,7 @@
 
   let copiedKey = '';
   let copiedTimer = null;
+  let showGuide = true;
 
   const lengthOptions = [
     { value: '43', label: '43' },
@@ -101,6 +103,7 @@
   const presetOptions = PROVIDER_PRESETS.map((p) => ({ value: p.value, label: p.label }));
 
   $: currentProtocol = PROTOCOLS.find((p) => p.id === protocolId) || PROTOCOLS[0];
+  $: currentGuide = STEP_GUIDES[protocolId]?.[activeStep];
 
   $: steps =
     protocolId === 'pkce'
@@ -425,6 +428,9 @@
       } else if (e.key === 't') {
         e.preventDefault();
         toggleMode();
+      } else if (e.key === 'g') {
+        e.preventDefault();
+        showGuide = !showGuide;
       } else if (e.key === 'Enter' || e.key === ' ') {
         if (tag === 'BUTTON') return;
         e.preventDefault();
@@ -462,6 +468,15 @@
       </div>
 
       <div class="flex shrink-0 items-center gap-1.5">
+        <Button
+          variant={showGuide ? 'secondary' : 'ghost'}
+          size="sm"
+          on:click={() => (showGuide = !showGuide)}
+          title="Toggle interactive textbook guide (g)"
+        >
+          <BookOpen class="h-3.5 w-3.5" />
+          <span class="hidden sm:inline">Guide [g]</span>
+        </Button>
         <Button variant="ghost" size="sm" on:click={regenerateAll} title="Regenerate state (r)">
           <RefreshCw class="h-3.5 w-3.5" />
           <span class="hidden sm:inline">Regen [r]</span>
@@ -575,6 +590,44 @@
           verified={Boolean(verifyResult?.ok || m2mApiResponse || deviceToken)}
         />
       </TuiBox>
+
+      {#if showGuide && currentGuide}
+        <TuiBox title="TEXTBOOK / STEP 0{activeStep + 1}" rightLabel="WHY & TERMS">
+          <div class="space-y-2.5 text-xs">
+            <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              <div class="rounded-ui border border-line bg-canvas p-2.5">
+                <div class="mb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">What happens</div>
+                <p class="leading-relaxed text-ink">{currentGuide.what}</p>
+              </div>
+              <div class="rounded-ui border border-line bg-canvas p-2.5">
+                <div class="mb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">Why it matters</div>
+                <p class="leading-relaxed text-ink-soft">{currentGuide.why}</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {#each currentGuide.terms as item}
+                <div class="flex items-baseline gap-2 rounded-ui border border-line bg-canvas px-2.5 py-1.5 text-[11px]">
+                  <code class="shrink-0 font-semibold text-ink">{item.term}</code>
+                  <span class="text-ink-faint">→</span>
+                  <span class="text-ink-soft">{item.hint}</span>
+                </div>
+              {/each}
+            </div>
+
+            <div class="flex items-center justify-between gap-2 text-[11px] text-ink-faint">
+              <span>Try: <span class="text-ink-soft">{currentGuide.tryIt}</span></span>
+              <button
+                type="button"
+                on:click={() => (showGuide = false)}
+                class="shrink-0 underline-offset-2 hover:text-ink hover:underline"
+              >
+                hide [g]
+              </button>
+            </div>
+          </div>
+        </TuiBox>
+      {/if}
 
       {#if protocolId === 'pkce' || protocolId === 'oidc'}
         {#if activeStep === 0}
@@ -893,7 +946,7 @@
         <span>{verifyResult?.ok || m2mApiResponse || deviceToken ? 'VERIFIED ✓' : 'INTERACTIVE'}</span>
       </div>
       <div class="flex flex-wrap gap-3 text-ink-faint">
-        <span>j/k step</span> / <span>h/l protocol</span> / <span>1-4 jump</span> / <span>Enter run</span> / <span>r regen</span> / <span>c copy</span> / <span>t theme</span>
+        <span>j/k step</span> / <span>h/l protocol</span> / <span>1-4 jump</span> / <span>Enter run</span> / <span>g guide</span> / <span>r regen</span> / <span>c copy</span> / <span>t theme</span>
       </div>
     </div>
   </footer>

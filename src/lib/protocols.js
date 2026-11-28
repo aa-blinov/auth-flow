@@ -1,3 +1,158 @@
+export const STEP_GUIDES = {
+  pkce: [
+    {
+      what: 'Your app creates a random secret password (code_verifier) and hashes it into a public lock (code_challenge).',
+      why: 'Public apps (SPA, mobile, CLI) cannot safely store a client_secret. Sending only the one-way SHA-256 hash first lets the server verify the app later without ever exposing the secret over the browser.',
+      terms: [
+        { term: 'code_verifier', hint: 'Random 43-128 char secret kept in app memory' },
+        { term: 'S256', hint: 'One-way SHA-256 hash + Base64URL encoding' }
+      ],
+      tryIt: 'Switch S256 to plain or click Regenerate [r], then press [Enter] to continue.'
+    },
+    {
+      what: 'The app opens the Authorization Server in the browser with code_challenge and a random state token.',
+      why: 'The user logs in directly on the trusted Authorization Server, never giving their password to your app. Meanwhile, the server stores code_challenge so only the owner of code_verifier can finish.',
+      terms: [
+        { term: '302 Redirect', hint: 'Browser navigation back to your redirect_uri' },
+        { term: 'state', hint: 'Random CSRF token verified when the browser returns' }
+      ],
+      tryIt: 'Inspect the query params in Authorization URL, then press [Enter] to simulate user consent.'
+    },
+    {
+      what: 'The browser returns to redirect_uri with a one-time authorization code and the same state value.',
+      why: 'Before trusting the code, the app checks callbackState === state. This blocks CSRF attacks where an attacker tricks a user browser into using the attacker login code.',
+      terms: [
+        { term: 'auth_code', hint: 'Short-lived, single-use ticket (useless without verifier)' },
+        { term: 'CSRF check', hint: 'Matching state proves this redirect came from your flow' }
+      ],
+      tryIt: 'Verify that state matches, then press [Enter] to exchange the code for a token.'
+    },
+    {
+      what: 'The app sends code + the original code_verifier to POST /token; the server hashes it and checks against code_challenge.',
+      why: 'Even if malware or a malicious browser extension intercepts the auth_code from the redirect URL, it cannot exchange it without the secret code_verifier.',
+      terms: [
+        { term: 'POST /token', hint: 'Direct back-channel request returning access_token' },
+        { term: 'S256 match', hint: 'Server verifies SHA256(verifier) == stored challenge' }
+      ],
+      tryIt: 'Try editing code_verifier on Step 01 and re-running Exchange & Verify to watch the server reject a mismatch.'
+    }
+  ],
+  oidc: [
+    {
+      what: 'The app generates PKCE secrets plus two session-bound tokens: state (for CSRF) and nonce (for ID Token replay).',
+      why: 'OAuth 2.0 only grants API access; OpenID Connect adds identity (who the user is). The nonce binds the returned identity JWT to this exact login attempt.',
+      terms: [
+        { term: 'RP / APP', hint: 'Relying Party — your app asking who the user is' },
+        { term: 'nonce', hint: 'Random value echoed inside the signed id_token JWT' }
+      ],
+      tryIt: 'Press [Enter] to build the OIDC authorization URL with scope=openid.'
+    },
+    {
+      what: 'The browser redirects to the OIDC Provider with scope=openid, code_challenge, state, and nonce.',
+      why: 'Including openid tells the provider to return an id_token alongside the access_token, while code_challenge protects the authorization code in transit.',
+      terms: [
+        { term: 'scope=openid', hint: 'Required scope that activates OpenID Connect identity' },
+        { term: 'OIDC Provider', hint: 'Trusted identity server that signs the JWT' }
+      ],
+      tryIt: 'Press [Enter] to simulate user login and consent on the provider.'
+    },
+    {
+      what: 'The provider redirects back with a one-time code and echoes state so the app can validate the session.',
+      why: 'No user identity or access token ever appears in the browser URL bar; only a short-lived code is passed back to the app.',
+      terms: [
+        { term: 'callback', hint: 'Your app endpoint receiving code and state' },
+        { term: 'state', hint: 'Prevents cross-site login injection (CSRF)' }
+      ],
+      tryIt: 'Press [Enter] to exchange the code and decode the returned id_token.'
+    },
+    {
+      what: 'POST /token returns both access_token and a signed id_token (JWT); the app checks signature and payload.nonce.',
+      why: 'Decoding the JWT reveals user claims (sub, email, aud). Verifying nonce ensures an attacker cannot replay an old captured id_token.',
+      terms: [
+        { term: 'id_token', hint: 'Signed JWT proving user identity (header.payload.sig)' },
+        { term: 'sub / aud', hint: 'Subject (user ID) and Audience (your client_id)' }
+      ],
+      tryIt: 'Inspect the decoded JWT header and payload claims below.'
+    }
+  ],
+  client_creds: [
+    {
+      what: 'A trusted backend service loads its client_id and client_secret from server environment variables.',
+      why: 'There is no human user and no browser here — two backend services are authenticating directly. A client_secret must NEVER be shipped in frontend JS or mobile apps.',
+      terms: [
+        { term: 'M2M', hint: 'Machine-to-Machine communication without a user' },
+        { term: 'client_secret', hint: 'Long-lived server credential kept strictly on backend' }
+      ],
+      tryIt: 'Press [Enter] to move to the server-to-server token request.'
+    },
+    {
+      what: 'The backend sends POST /token with grant_type=client_credentials and HTTP Basic Auth credentials.',
+      why: 'Because the backend can keep secrets and talk directly over HTTPS, it skips browser redirects and PKCE completely.',
+      terms: [
+        { term: 'Basic Auth', hint: 'Base64(client_id:client_secret) in Authorization header' },
+        { term: 'client_credentials', hint: 'OAuth grant type for service accounts' }
+      ],
+      tryIt: 'Press [Enter] to execute the token request and receive a Bearer JWT.'
+    },
+    {
+      what: 'The Auth Server validates the secret and issues a short-lived Bearer access_token for the requested scopes.',
+      why: 'Instead of sending client_secret to every microservice, the backend uses a scoped, expiring Bearer token.',
+      terms: [
+        { term: 'Bearer token', hint: 'Anyone holding this token can use its granted scopes' },
+        { term: 'expires_in', hint: 'Lifetime in seconds (e.g. 3600s = 1 hour)' }
+      ],
+      tryIt: 'Press [Enter] to call the protected Resource API with this token.'
+    },
+    {
+      what: 'The backend calls GET /v1/data with Authorization: Bearer <token> and gets 200 OK.',
+      why: 'The Resource API only needs to verify the token signature/claims and scopes — it never needs to know the backend client_secret.',
+      terms: [
+        { term: 'Resource API', hint: 'Protected service validating the Bearer token' },
+        { term: '200 OK', hint: 'Authorized response for the machine client' }
+      ],
+      tryIt: 'Review both the cURL request and JSON response returned by the API.'
+    }
+  ],
+  device: [
+    {
+      what: 'The CLI or smart TV calls POST /device/code to get a long device_code (secret) and a short user_code.',
+      why: 'Devices without a full browser or keyboard cannot handle normal OAuth login forms, so login is split onto a second device (phone/laptop).',
+      terms: [
+        { term: 'user_code', hint: 'Short 8-char code shown on screen for human typing' },
+        { term: 'device_code', hint: 'Private code the TV/CLI uses to poll for approval' }
+      ],
+      tryIt: 'Press [Enter] to request a device_code and user_code pair.'
+    },
+    {
+      what: 'The user opens verification_uri on their phone or laptop, enters user_code, and approves the device.',
+      why: 'The user logs in comfortably on their own trusted device with password managers/passkeys, without typing passwords on a TV remote.',
+      terms: [
+        { term: 'verification_uri', hint: 'Short URL displayed on the CLI/TV screen' },
+        { term: '2nd device', hint: 'Phone or browser where user authentication happens' }
+      ],
+      tryIt: 'Press [Enter] to simulate the user approving the code in their browser.'
+    },
+    {
+      what: 'Meanwhile, the CLI/TV polls POST /token every few seconds with device_code (getting authorization_pending until approved).',
+      why: 'Because the Auth Server cannot push directly to a CLI/TV behind NAT, the device polls at a safe interval until the user finishes.',
+      terms: [
+        { term: 'Polling', hint: 'Repeated POST /token checks every `interval` seconds' },
+        { term: 'authorization_pending', hint: 'Normal response while waiting for user approval' }
+      ],
+      tryIt: 'Press [Enter] to poll /oauth/token now that the user approved.'
+    },
+    {
+      what: 'Once approved, POST /token returns access_token + refresh_token, authorizing the CLI/TV.',
+      why: 'A refresh_token lets the device stay signed in long-term without asking the user to re-enter a code every hour.',
+      terms: [
+        { term: 'access_token', hint: 'Short-lived token for API calls' },
+        { term: 'refresh_token', hint: 'Long-lived token to silently renew access_token' }
+      ],
+      tryIt: 'Press [r] to reset and try another protocol with [h]/[l].'
+    }
+  ]
+};
+
 export const PROTOCOLS = [
   {
     id: 'pkce',
