@@ -41,18 +41,24 @@
               { from: 0, to: 1, label: 'POST /token (poll device_code)', note: 'pending -> ok' },
               { from: 1, to: 0, label: '200 OK { access + refresh }', note: verified ? 'authorized' : 'issued' }
             ];
+  $: activeEdge = edges[activeStep] || edges[0];
 </script>
 
 <div class="overflow-x-auto rounded-ui border border-line bg-canvas px-3 py-3 font-mono text-[11px]">
   <div class="min-w-[480px]">
     <!-- Actor boxes -->
     <div class="grid grid-cols-3 gap-3">
-      {#each actors as actor}
+      {#each actors as actor, aIdx}
+        {@const actorActive = activeEdge && (activeEdge.from === aIdx || activeEdge.to === aIdx)}
         <div class="flex flex-col items-center">
-          <div class="w-full max-w-[146px] rounded-ui border border-line bg-surface px-2 py-1.5 text-center font-semibold tracking-wider text-ink">
+          <div
+            class="w-full max-w-[146px] rounded-ui border px-2 py-1.5 text-center font-semibold tracking-wider transition-colors duration-fast {actorActive
+              ? 'border-ink-soft bg-surface text-ink'
+              : 'border-line bg-canvas text-ink-faint'}"
+          >
             {actor}
           </div>
-          <div class="h-3 w-px bg-line"></div>
+          <div class="h-3 w-px {actorActive ? 'bg-ink-soft' : 'bg-line'}"></div>
         </div>
       {/each}
     </div>
@@ -83,7 +89,7 @@
                   ? 'border-ink-soft bg-surface text-ink font-semibold'
                   : 'border-line bg-canvas text-ink-faint'}"
               >
-                <span class="shrink-0 text-[10px] {isActive ? 'text-ink' : isDone ? 'text-good-text' : 'text-ink-faint'}">
+                <span class="shrink-0 text-[10px] {isActive ? 'animate-pulse text-ink' : isDone ? 'text-good-text' : 'text-ink-faint'}">
                   {isActive ? '▶' : isDone ? '✓' : '○'} 0{idx + 1}
                 </span>
                 <span class="truncate">{edge.label}</span>
@@ -103,9 +109,15 @@
               {/if}
 
               <div class="relative flex flex-1 items-center">
-                <div class="h-[2px] w-full {isActive ? 'bg-ink' : isDone ? 'bg-ink-soft/60' : 'bg-line'}"></div>
+                <div class="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 transition-colors duration-fast {isActive ? 'bg-ink' : isDone ? 'bg-ink-soft/60' : 'bg-line'}"></div>
+                {#if isActive}
+                  <span
+                    aria-hidden="true"
+                    class="pointer-events-none absolute top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-ink {goRight ? 'flow-packet-right' : 'flow-packet-left'}"
+                  ></span>
+                {/if}
                 <div
-                  class="absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-ui border px-2 py-0.5 text-[10px] transition-colors duration-fast {isActive
+                  class="relative z-10 mx-auto whitespace-nowrap rounded-ui border px-2 py-0.5 text-[10px] transition-colors duration-fast {isActive
                     ? 'border-ink-soft bg-surface text-ink font-semibold'
                     : 'border-line bg-canvas text-ink-faint'}"
                 >
