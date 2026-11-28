@@ -13,7 +13,11 @@
           ? ['BACKEND', 'AUTH SERVER', 'RESOURCE API']
           : protocolId === 'device'
             ? ['CLI / TV', 'AUTH SERVER', 'USER BROWSER']
-            : ['CLIENT APP', 'AUTH SERVER', 'RESOURCE API'];
+            : protocolId === 'refresh'
+              ? ['CLIENT APP', 'AUTH SERVER', 'RESOURCE API']
+              : protocolId === 'bff'
+                ? ['BROWSER / SPA', 'BFF SERVER', 'AUTH / API']
+                : ['SERVICE A', 'AUTH / STS', 'SERVICE B'];
 
   $: edges =
     protocolId === 'pkce'
@@ -44,12 +48,26 @@
                 { from: 0, to: 1, label: 'POST /token (poll device_code)', note: 'pending -> ok' },
                 { from: 1, to: 0, label: '200 OK { access + refresh }', note: verified ? 'authorized' : 'issued' }
               ]
-            : [
-                { from: 0, to: 2, label: 'GET /v1/data (expired access_v1)', note: '401 Unauthorized' },
-                { from: 0, to: 1, label: 'POST /token (refresh_token_v1)', note: 'silent renew' },
-                { from: 1, to: 0, label: '200 OK (access_v2 + rt_v2)', note: 'v1 burned' },
-                { from: 0, to: 2, label: 'GET /v1/data (access_v2)', note: verified ? '200 OK' : 'protected' }
-              ];
+            : protocolId === 'refresh'
+              ? [
+                  { from: 0, to: 2, label: 'GET /v1/data (expired access_v1)', note: '401 Unauthorized' },
+                  { from: 0, to: 1, label: 'POST /token (refresh_token_v1)', note: 'silent renew' },
+                  { from: 1, to: 0, label: '200 OK (access_v2 + rt_v2)', note: 'v1 burned' },
+                  { from: 0, to: 2, label: 'GET /v1/data (access_v2)', note: verified ? '200 OK' : 'protected' }
+                ]
+              : protocolId === 'bff'
+                ? [
+                    { from: 0, to: 1, label: 'GET /bff/login -> 302 /authorize', note: 'PKCE on BFF' },
+                    { from: 2, to: 1, label: '302 /bff/callback (code, state)', note: 'server callback' },
+                    { from: 1, to: 0, label: 'Set-Cookie: bff_sid (HttpOnly)', note: 'tokens on BFF' },
+                    { from: 0, to: 2, label: 'GET /bff/api -> Bearer -> API', note: verified ? '200 OK' : 'proxied' }
+                  ]
+                : [
+                    { from: 0, to: 0, label: 'incoming subject_token (orders)', note: 'aud=orders-api' },
+                    { from: 0, to: 1, label: 'POST /token (token-exchange)', note: 'aud=billing-api' },
+                    { from: 1, to: 0, label: '200 OK (downscoped + act claim)', note: 'least privilege' },
+                    { from: 0, to: 2, label: 'GET /billing/v1 (Bearer)', note: verified ? '200 OK' : 'on-behalf-of' }
+                  ];
   $: activeEdge = edges[activeStep] || edges[0];
 </script>
 

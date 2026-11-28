@@ -93,6 +93,18 @@
   let refreshApiResponse = '';
   let refreshReuseRevoked = false;
 
+  // BFF (Backend-for-Frontend) state
+  let bffCode = '';
+  let bffCookie = '';
+  let bffApiResponse = '';
+
+  // Token Exchange (RFC 8693) state
+  let exchangeSubjectToken = `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+    JSON.stringify({ sub: 'usr_9481a', aud: 'orders-api', scope: 'orders:read billing:read' })
+  ).replace(/=+$/g, '')}.sub_sig`;
+  let exchangeOutToken = '';
+  let exchangeApiResponse = '';
+
   let copiedKey = '';
   let copiedTimer = null;
   let showGuide = true;
@@ -143,12 +155,26 @@
                 { id: 2, num: '03', title: 'Poll Token Endpoint', done: Boolean(deviceToken) },
                 { id: 3, num: '04', title: 'Device Token Issued', done: Boolean(deviceToken) }
               ]
-            : [
-                { id: 0, num: '01', title: 'Expired Access (401)', done: Boolean(refreshTokenV1) },
-                { id: 1, num: '02', title: 'POST /token (refresh)', done: Boolean(refreshTokenV2) },
-                { id: 2, num: '03', title: 'Rotated Pair Issued', done: Boolean(refreshTokenV2) },
-                { id: 3, num: '04', title: 'Call API / Replay Check', done: Boolean(refreshApiResponse) }
-              ];
+            : protocolId === 'refresh'
+              ? [
+                  { id: 0, num: '01', title: 'Expired Access (401)', done: Boolean(refreshTokenV1) },
+                  { id: 1, num: '02', title: 'POST /token (refresh)', done: Boolean(refreshTokenV2) },
+                  { id: 2, num: '03', title: 'Rotated Pair Issued', done: Boolean(refreshTokenV2) },
+                  { id: 3, num: '04', title: 'Call API / Replay Check', done: Boolean(refreshApiResponse) }
+                ]
+              : protocolId === 'bff'
+                ? [
+                    { id: 0, num: '01', title: 'GET /bff/login (PKCE)', done: Boolean(bffCode) },
+                    { id: 1, num: '02', title: 'Server Callback (code)', done: Boolean(bffCode) },
+                    { id: 2, num: '03', title: 'BFF /token + Cookie', done: Boolean(bffCookie) },
+                    { id: 3, num: '04', title: 'SPA -> BFF -> API', done: Boolean(bffApiResponse) }
+                  ]
+                : [
+                    { id: 0, num: '01', title: 'Incoming Subject Token', done: Boolean(exchangeSubjectToken) },
+                    { id: 1, num: '02', title: 'POST /token (exchange)', done: Boolean(exchangeOutToken) },
+                    { id: 2, num: '03', title: 'Downscoped + act Claim', done: Boolean(exchangeOutToken) },
+                    { id: 3, num: '04', title: 'Call Service B (billing)', done: Boolean(exchangeApiResponse) }
+                  ];
 
   $: recomputePkce(verifier, method);
 
@@ -202,6 +228,11 @@
     refreshAccessV2 = '';
     refreshApiResponse = '';
     refreshReuseRevoked = false;
+    bffCode = '';
+    bffCookie = '';
+    bffApiResponse = '';
+    exchangeOutToken = '';
+    exchangeApiResponse = '';
     toast({ title: 'Regenerated cryptographic state', duration: 1800 });
   }
 
@@ -355,6 +386,58 @@
     toast({ title: '400 invalid_grant — reuse detected, session revoked!', tone: 'danger', duration: 2400 });
   }
 
+  function bffStartCallback() {
+    bffCode = generateAuthCode();
+    bffCookie = '';
+    bffApiResponse = '';
+    activeStep = 1;
+    toast({ title: 'Redirected to /bff/callback with code', duration: 1800 });
+  }
+
+  function bffExchangeAndSetCookie() {
+    if (!bffCode) bffCode = generateAuthCode();
+    bffCookie = `bff_sid=${makeRefreshToken('sid_')}; HttpOnly; Secure; SameSite=Lax`;
+    bffApiResponse = '';
+    activeStep = 2;
+    toast({ title: 'BFF stored tokens & set HttpOnly cookie', tone: 'success', duration: 1800 });
+  }
+
+  function bffCallApi() {
+    if (!bffCookie) bffExchangeAndSetCookie();
+    bffApiResponse = JSON.stringify(
+      { ok: true, via: 'bff-proxy', cookie_auth: true, user: 'dev@example.com' },
+      null,
+      2
+    );
+    activeStep = 3;
+    toast({ title: '200 OK via BFF proxy', tone: 'success', duration: 1800 });
+  }
+
+  function runRfc8693Exchange() {
+    exchangeOutToken = `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+      JSON.stringify({
+        sub: 'usr_9481a',
+        aud: 'billing-api',
+        scope: 'billing:read',
+        act: { sub: 'service-a-orders' }
+      })
+    ).replace(/=+$/g, '')}.sts_sig`;
+    exchangeApiResponse = '';
+    activeStep = 2;
+    toast({ title: 'STS issued downscoped token for billing-api', tone: 'success', duration: 1800 });
+  }
+
+  function callServiceB() {
+    if (!exchangeOutToken) runRfc8693Exchange();
+    exchangeApiResponse = JSON.stringify(
+      { ok: true, service: 'billing-api', sub: 'usr_9481a', actor: 'service-a-orders', balance: '$142.00' },
+      null,
+      2
+    );
+    activeStep = 3;
+    toast({ title: '200 OK from Service B (billing-api)', tone: 'success', duration: 1800 });
+  }
+
   function toggleMode() {
     mode = mode === 'light' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-mode', mode);
@@ -407,11 +490,11 @@
       if (activeStep <= 1) return { label: 'user_code', text: userCode || '<pending>' };
       return { label: 'Device Poll cURL', text: deviceCurl };
     }
-    if (protocolId === 'refresh') {
-      if (activeStep === 0) activeStep = 1;
-      else if (activeStep === 1) runRefreshRotation();
-      else callRefreshApi();
-      return;
+    if (protocolId === 'bff') {
+      return { label: 'BFF Session Cookie', text: bffCookie || 'GET https://app.example.com/bff/login' };
+    }
+    if (protocolId === 'exchange') {
+      return { label: 'Exchanged Token', text: exchangeOutToken || exchangeSubjectToken };
     }
     if (activeStep === 0) {
       return {
@@ -468,6 +551,18 @@
       if (activeStep === 0) activeStep = 1;
       else if (activeStep === 1) runRefreshRotation();
       else callRefreshApi();
+      return;
+    }
+    if (protocolId === 'bff') {
+      if (activeStep === 0) bffStartCallback();
+      else if (activeStep === 1) bffExchangeAndSetCookie();
+      else bffCallApi();
+      return;
+    }
+    if (protocolId === 'exchange') {
+      if (activeStep === 0) activeStep = 1;
+      else if (activeStep === 1) runRfc8693Exchange();
+      else callServiceB();
     }
   }
 
@@ -692,7 +787,7 @@
           {protocolId}
           {activeStep}
           {steps}
-          verified={Boolean(verifyResult?.ok || m2mApiResponse || deviceToken || refreshApiResponse)}
+          verified={Boolean(verifyResult?.ok || m2mApiResponse || deviceToken || refreshApiResponse || bffApiResponse || exchangeApiResponse)}
         />
       </TuiBox>
 
@@ -1008,7 +1103,7 @@
             </div>
           </TuiBox>
         {/if}
-      {:else}
+      {:else if protocolId === 'refresh'}
         {#if activeStep === 0}
           <TuiBox title="STEP 01 / EXPIRED ACCESS TOKEN (401)" rightLabel="CLIENT -> API" active>
             <div class="space-y-4">
@@ -1098,6 +1193,149 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
             </div>
           </TuiBox>
         {/if}
+      {:else if protocolId === 'bff'}
+        {#if activeStep === 0}
+          <TuiBox title="STEP 01 / GET /BFF/LOGIN (PKCE)" rightLabel="SPA -> BFF" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (Browser to BFF)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">GET https://app.example.com/bff/login</pre>
+              </div>
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">BFF Redirect (PKCE + state stored on server)</div>
+                <pre class="whitespace-pre-wrap break-all text-ink-soft">302 Found -> {cfg.authEndpoint}?response_type=code&amp;client_id={cfg.clientId}&amp;redirect_uri=https://app.example.com/bff/callback&amp;code_challenge=...</pre>
+              </div>
+              <div class="flex justify-end">
+                <Button variant="primary" size="sm" on:click={bffStartCallback}>Simulate Login Redirect →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 1}
+          <TuiBox title="STEP 02 / SERVER CALLBACK (CODE)" rightLabel="AUTH -> BFF" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Callback Request (via Browser to BFF)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">GET https://app.example.com/bff/callback?code={bffCode || '<auth_code>'}&amp;state={state}</pre>
+              </div>
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev</Button>
+                <Button variant="primary" size="sm" on:click={bffExchangeAndSetCookie}>Exchange on BFF &amp; Set Cookie →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 2}
+          <TuiBox title="STEP 03 / BFF TOKEN EXCHANGE + HTTPONLY COOKIE" rightLabel="BFF -> BROWSER" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Server-side Token Request (BFF + client_secret + code_verifier)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{`curl -sS -X POST "${cfg.tokenEndpoint}" \\\n  -u "${cfg.clientId}:${clientSecret}" \\\n  -d "grant_type=authorization_code" \\\n  -d "code=${bffCode || '<auth_code>'}" \\\n  -d "code_verifier=<bff_session_verifier>"`}</pre>
+              </div>
+              {#if bffCookie}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 font-semibold text-good-text">Response to Browser / 302 + Set-Cookie</div>
+                  <pre class="whitespace-pre-wrap break-all text-ink-soft">Set-Cookie: {bffCookie}</pre>
+                </div>
+                <div class="flex justify-between">
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev</Button>
+                  <Button variant="primary" size="sm" on:click={bffCallApi}>Call /bff/api with Cookie →</Button>
+                </div>
+              {:else}
+                <Button variant="primary" size="sm" on:click={bffExchangeAndSetCookie}>Exchange on BFF &amp; Set Cookie</Button>
+              {/if}
+            </div>
+          </TuiBox>
+        {:else}
+          <TuiBox title="STEP 04 / SPA -> BFF -> RESOURCE API" rightLabel="COOKIE -> BEARER" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">SPA Request (HttpOnly Cookie only — zero tokens in JS)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{`curl -sS "https://app.example.com/bff/api/orders" \\\n  -H "Cookie: ${bffCookie ? bffCookie.split(';')[0] : 'bff_sid=<session>'}"`}</pre>
+              </div>
+              {#if bffApiResponse}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK (BFF attached Bearer token)</div>
+                  <pre class="whitespace-pre-wrap break-all text-ink-soft">{bffApiResponse}</pre>
+                </div>
+              {:else}
+                <Button variant="primary" size="sm" on:click={bffCallApi}>Call /bff/api</Button>
+              {/if}
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev</Button>
+                <Button variant="secondary" size="sm" on:click={regenerateAll}>Reset</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {/if}
+      {:else}
+        {#if activeStep === 0}
+          <TuiBox title="STEP 01 / INCOMING SUBJECT TOKEN" rightLabel="USER -> SERVICE A" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Incoming Request to Service A (orders-api)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">GET https://orders.internal/v1/checkout
+Authorization: Bearer {exchangeSubjectToken}</pre>
+              </div>
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Decoded subject_token claims</div>
+                <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ sub: 'usr_9481a', aud: 'orders-api', scope: 'orders:read billing:read' }, null, 2)}</pre>
+              </div>
+              <div class="flex justify-end">
+                <Button variant="primary" size="sm" on:click={() => (activeStep = 1)}>Next: Token Exchange →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 1}
+          <TuiBox title="STEP 02 / POST /TOKEN (RFC 8693 EXCHANGE)" rightLabel="SERVICE A -> STS" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (cURL)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{`curl -sS -X POST "${cfg.tokenEndpoint}" \\\n  -u "service-a-orders:${clientSecret}" \\\n  -d "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \\\n  -d "subject_token=${exchangeSubjectToken}" \\\n  -d "subject_token_type=urn:ietf:params:oauth:token-type:access_token" \\\n  -d "audience=billing-api" \\\n  -d "scope=billing:read"`}</pre>
+              </div>
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 0)}>← Prev</Button>
+                <Button variant="primary" size="sm" on:click={runRfc8693Exchange}>Exchange at STS →</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {:else if activeStep === 2}
+          <TuiBox title="STEP 03 / DOWNSCOPED TOKEN + ACT CLAIM" rightLabel="STS -> SERVICE A" active>
+            <div class="space-y-4">
+              {#if !exchangeOutToken}
+                <Button variant="primary" size="sm" on:click={runRfc8693Exchange}>Exchange at STS</Button>
+              {:else}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK (Downscoped JWT)</div>
+                  <pre class="whitespace-pre-wrap break-all text-ink-soft">{JSON.stringify({ issued_token_type: 'urn:ietf:params:oauth:token-type:access_token', token_type: 'Bearer', access_token: exchangeOutToken, decoded_claims: { sub: 'usr_9481a', aud: 'billing-api', scope: 'billing:read', act: { sub: 'service-a-orders' } } }, null, 2)}</pre>
+                </div>
+                <div class="flex justify-between">
+                  <Button variant="ghost" size="sm" on:click={() => (activeStep = 1)}>← Prev</Button>
+                  <Button variant="primary" size="sm" on:click={callServiceB}>Call Service B →</Button>
+                </div>
+              {/if}
+            </div>
+          </TuiBox>
+        {:else}
+          <TuiBox title="STEP 04 / CALL SERVICE B (ON-BEHALF-OF)" rightLabel="SERVICE A -> SERVICE B" active>
+            <div class="space-y-4">
+              <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                <div class="mb-1 text-[11px] uppercase tracking-wider text-ink-faint">Request (cURL to billing-api)</div>
+                <pre class="whitespace-pre-wrap break-all leading-relaxed text-ink">{`curl -sS "https://billing.internal/v1/balance" \\\n  -H "Authorization: Bearer ${exchangeOutToken || '<exchanged_token>'}"`}</pre>
+              </div>
+              {#if exchangeApiResponse}
+                <div class="rounded-ui border border-line bg-canvas p-3 text-xs">
+                  <div class="mb-1 font-semibold text-good-text">Response / 200 OK (aud=billing-api verified)</div>
+                  <pre class="whitespace-pre-wrap break-all text-ink-soft">{exchangeApiResponse}</pre>
+                </div>
+              {:else}
+                <Button variant="primary" size="sm" on:click={callServiceB}>Call Service B</Button>
+              {/if}
+              <div class="flex justify-between">
+                <Button variant="ghost" size="sm" on:click={() => (activeStep = 2)}>← Prev</Button>
+                <Button variant="secondary" size="sm" on:click={regenerateAll}>Reset</Button>
+              </div>
+            </div>
+          </TuiBox>
+        {/if}
       {/if}
     </section>
   </main>
@@ -1106,7 +1344,7 @@ Authorization: Bearer eyJhbGciOi...expired</pre>
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-3">
         <span class="font-semibold text-ink">{currentProtocol.short} / STEP 0{activeStep + 1}/04</span>
-        <span>{verifyResult?.ok || m2mApiResponse || deviceToken || refreshApiResponse ? 'VERIFIED ✓' : refreshReuseRevoked ? 'REVOKED ✕' : 'INTERACTIVE'}</span>
+        <span>{verifyResult?.ok || m2mApiResponse || deviceToken || refreshApiResponse || bffApiResponse || exchangeApiResponse ? 'VERIFIED ✓' : refreshReuseRevoked ? 'REVOKED ✕' : 'INTERACTIVE'}</span>
       </div>
       <div class="flex flex-wrap gap-3 text-ink-faint">
         <span>j/k step</span> / <span>h/l protocol</span> / <span>1-4 jump</span> / <span>Enter run</span> / <span>g guide</span> / <span>r regen</span> / <span>c copy</span> / <span>t theme</span>

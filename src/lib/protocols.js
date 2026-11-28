@@ -188,6 +188,82 @@ export const STEP_GUIDES = {
       ],
       tryIt: 'Click "Simulate Replay of v1 (Theft)" below to watch reuse detection revoke the session.'
     }
+  ],
+  bff: [
+    {
+      what: 'The browser clicks Login, and the BFF server generates PKCE + state and redirects to the Auth Server.',
+      why: 'In the OAuth 2.0 Browser-Based Apps BCP, keeping tokens out of browser JavaScript protects against XSS token theft. The BFF acts as a confidential client on your backend.',
+      terms: [
+        { term: 'BFF', hint: 'Backend-for-Frontend proxy owning OAuth tokens on the server' },
+        { term: 'XSS isolation', hint: 'Browser JS never sees access_token or refresh_token' }
+      ],
+      tryIt: 'Press [Enter] to start the BFF login redirect.'
+    },
+    {
+      what: 'After login, the Auth Server redirects the browser to the BFF callback URL with a one-time code.',
+      why: 'Because the redirect_uri points to the BFF backend, the authorization code goes straight to the server rather than staying in client-side SPA code.',
+      terms: [
+        { term: 'Confidential client', hint: 'Backend app that safely holds a client_secret' },
+        { term: 'callback', hint: 'BFF endpoint receiving code + state over HTTPS' }
+      ],
+      tryIt: 'Press [Enter] to simulate the Auth Server returning the code to the BFF.'
+    },
+    {
+      what: 'The BFF exchanges code + code_verifier + client_secret at POST /token, stores tokens server-side, and sets an HttpOnly cookie.',
+      why: 'Combining PKCE with client_secret gives defense-in-depth, and an HttpOnly; Secure; SameSite=Lax cookie cannot be read by document.cookie.',
+      terms: [
+        { term: 'HttpOnly cookie', hint: 'Browser sends it automatically; JS cannot read it' },
+        { term: 'SameSite=Lax', hint: 'Protects session cookie against cross-site POST CSRF' }
+      ],
+      tryIt: 'Press [Enter] to exchange the code on the BFF and issue the session cookie.'
+    },
+    {
+      what: 'The SPA calls /bff/api using the HttpOnly cookie; the BFF attaches the stored Bearer token and calls the downstream API.',
+      why: 'Your frontend stays simple with standard cookies, while downstream microservices still receive standard OAuth Bearer JWTs.',
+      terms: [
+        { term: 'Token mediation', hint: 'BFF swaps session cookie for Bearer token on each call' },
+        { term: '200 OK', hint: 'API response proxied back to the browser' }
+      ],
+      tryIt: 'Press [Enter] to call /bff/api and inspect the proxied request.'
+    }
+  ],
+  exchange: [
+    {
+      what: 'Service A receives an incoming user access_token (aud: orders-api) and needs to call Service B (billing-api).',
+      why: 'Forwarding the original broad token across microservices violates least privilege — if Service B is compromised, it could replay the token elsewhere.',
+      terms: [
+        { term: 'subject_token', hint: 'Original user token received by Service A' },
+        { term: 'STS', hint: 'Security Token Service (Auth Server) issuing exchanged tokens' }
+      ],
+      tryIt: 'Press [Enter] to build the RFC 8693 Token Exchange request.'
+    },
+    {
+      what: 'Service A calls POST /token with grant_type=token-exchange, subject_token, and audience=billing-api.',
+      why: 'Service A authenticates itself (client_credentials / Basic Auth) and asks the STS to mint a narrower token specifically for Service B.',
+      terms: [
+        { term: 'token-exchange', hint: 'urn:ietf:params:oauth:grant-type:token-exchange' },
+        { term: 'audience', hint: 'Target service (billing-api) allowed to accept the new token' }
+      ],
+      tryIt: 'Press [Enter] to exchange the token at the STS.'
+    },
+    {
+      what: 'The STS validates both Service A and subject_token, then returns a downscoped token with aud=billing-api and an act claim.',
+      why: 'The act (actor) claim records that Service A is acting on behalf of the user (sub), giving Service B full auditability.',
+      terms: [
+        { term: 'Downscoping', hint: 'Narrower scope (billing:read) and strict target audience' },
+        { term: 'act claim', hint: 'Identifies the delegating microservice ({ sub: service-a })' }
+      ],
+      tryIt: 'Press [Enter] to inspect the exchanged token and call Service B.'
+    },
+    {
+      what: 'Service A calls Service B with the exchanged Bearer token; Service B verifies aud=billing-api and returns 200 OK.',
+      why: 'Even if Service B logs or leaks this token, it cannot be used against orders-api because aud and scope are strictly restricted.',
+      terms: [
+        { term: 'Least privilege', hint: 'Each microservice only gets tokens scoped to its own API' },
+        { term: 'On-Behalf-Of', hint: 'User identity (sub) preserved across service hops' }
+      ],
+      tryIt: 'Compare the original subject_token claims with the downscoped Service B token.'
+    }
   ]
 };
 
@@ -226,6 +302,20 @@ export const PROTOCOLS = [
     name: 'Refresh Token + Rotation',
     rfc: 'RFC 6749 §6 / OAuth 2.1',
     summary: 'Silently renew expired access_token and detect token theft via single-use refresh_token rotation.'
+  },
+  {
+    id: 'bff',
+    short: 'BFF',
+    name: 'Backend-for-Frontend (Cookie)',
+    rfc: 'OAuth Browser BCP',
+    summary: 'Confidential backend holds tokens & client_secret; browser SPA uses an HttpOnly session cookie.'
+  },
+  {
+    id: 'exchange',
+    short: 'EXCHANGE',
+    name: 'Token Exchange (Microservices)',
+    rfc: 'RFC 8693',
+    summary: 'Service A exchanges a user token for a downscoped, audience-bound token to call Service B.'
   }
 ];
 
