@@ -12,6 +12,7 @@
   import { BookOpen, Check, Copy, Moon, RefreshCw, Sun } from 'lucide-svelte';
   import TuiBox from './lib/TuiBox.svelte';
   import FlowDiagram from './lib/FlowDiagram.svelte';
+  import TextbookCard from './lib/TextbookCard.svelte';
   import {
     PROVIDER_PRESETS,
     buildAuthorizeUrl,
@@ -504,8 +505,8 @@
     </div>
   </header>
 
-  <main class="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-4 px-3 py-4 sm:px-5 lg:grid-cols-[310px_minmax(0,1fr)] lg:items-start">
-    <aside class="space-y-4">
+  <main class="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:grid-cols-[330px_minmax(0,1fr)] lg:items-start">
+    <aside class="order-last space-y-4 lg:order-first">
       <TuiBox title="EXCHANGE STEPS" rightLabel="j/k" active>
         <nav aria-label="Protocol steps" class="space-y-1">
           {#each steps as step}
@@ -528,6 +529,12 @@
           {/each}
         </nav>
       </TuiBox>
+
+      {#if showGuide && currentGuide}
+        <div class="hidden lg:block">
+          <TextbookCard {activeStep} guide={currentGuide} onHide={() => (showGuide = false)} />
+        </div>
+      {/if}
 
       <TuiBox title="PARAMETERS" rightLabel="client">
         <div class="space-y-3">
@@ -580,9 +587,28 @@
       </TuiBox>
     </aside>
 
-    <section aria-label="Active step inspector" class="min-w-0 space-y-4">
+    <section aria-label="Active step inspector" class="min-w-0 space-y-3 sm:space-y-4">
+      <div class="grid grid-cols-4 gap-1.5 lg:hidden" role="tablist" aria-label="Quick step switcher">
+        {#each steps as step}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeStep === step.id}
+            on:click={() => (activeStep = step.id)}
+            class="flex items-center justify-center gap-1 rounded-ui border px-1.5 py-1.5 text-[11px] font-semibold transition-colors duration-fast {activeStep === step.id
+              ? 'border-ink-soft bg-surface text-ink'
+              : 'border-line bg-canvas text-ink-faint'}"
+          >
+            <span>{step.num}</span>
+            {#if step.done}
+              <span class="text-good-text">✓</span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+
       <TuiBox title="FLOW DIAGRAM / {currentProtocol.short}" rightLabel={currentProtocol.rfc}>
-        <p class="mb-2.5 text-[11px] text-ink-soft">{currentProtocol.summary}</p>
+        <p class="mb-2 text-[11px] text-ink-soft">{currentProtocol.summary}</p>
         <FlowDiagram
           {protocolId}
           {activeStep}
@@ -592,41 +618,9 @@
       </TuiBox>
 
       {#if showGuide && currentGuide}
-        <TuiBox title="TEXTBOOK / STEP 0{activeStep + 1}" rightLabel="WHY & TERMS">
-          <div class="space-y-2.5 text-xs">
-            <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-              <div class="rounded-ui border border-line bg-canvas p-2.5">
-                <div class="mb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">What happens</div>
-                <p class="leading-relaxed text-ink">{currentGuide.what}</p>
-              </div>
-              <div class="rounded-ui border border-line bg-canvas p-2.5">
-                <div class="mb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">Why it matters</div>
-                <p class="leading-relaxed text-ink-soft">{currentGuide.why}</p>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {#each currentGuide.terms as item}
-                <div class="flex items-baseline gap-2 rounded-ui border border-line bg-canvas px-2.5 py-1.5 text-[11px]">
-                  <code class="shrink-0 font-semibold text-ink">{item.term}</code>
-                  <span class="text-ink-faint">→</span>
-                  <span class="text-ink-soft">{item.hint}</span>
-                </div>
-              {/each}
-            </div>
-
-            <div class="flex items-center justify-between gap-2 text-[11px] text-ink-faint">
-              <span>Try: <span class="text-ink-soft">{currentGuide.tryIt}</span></span>
-              <button
-                type="button"
-                on:click={() => (showGuide = false)}
-                class="shrink-0 underline-offset-2 hover:text-ink hover:underline"
-              >
-                hide [g]
-              </button>
-            </div>
-          </div>
-        </TuiBox>
+        <div class="lg:hidden">
+          <TextbookCard {activeStep} guide={currentGuide} onHide={() => (showGuide = false)} />
+        </div>
       {/if}
 
       {#if protocolId === 'pkce' || protocolId === 'oidc'}
