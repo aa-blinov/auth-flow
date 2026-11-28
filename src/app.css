@@ -1,0 +1,17 @@
+@import '@monos/ui/styles.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.tui-box {
+  position: relative;
+}
+
+.tui-rule {
+  font-family: var(--ui-font-mono);
+  line-height: 1;
+  white-space: pre;
+  overflow: hidden;
+  user-select: none;
+}
