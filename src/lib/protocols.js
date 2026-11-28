@@ -172,7 +172,7 @@ export const STEP_GUIDES = {
     },
     {
       what: 'The Auth Server marks refresh_token_v1 as used (invalid) and returns a brand-new access_token_v2 + refresh_token_v2.',
-      why: 'In OAuth 2.1, public clients must use Refresh Token Rotation (single-use refresh tokens) so a stolen token cannot be used indefinitely alongside the real user.',
+      why: 'In OAuth 2.1, public clients must use Refresh Token Rotation (single-use refresh tokens) or sender-constrained tokens so a stolen token cannot be used indefinitely alongside the real user.',
       terms: [
         { term: 'Rotation', hint: 'Every refresh issues a new refresh_token and burns the old one' },
         { term: 'Single-use', hint: 'Old refresh_token_v1 becomes invalid immediately' }
