@@ -104,8 +104,8 @@
               class="relative col-span-3 flex items-center"
               style="padding-left: calc({leftCol * 33.333}% + 16.666% - 4px); padding-right: calc({(2 - rightCol) * 33.333}% + 16.666% - 4px);"
             >
-              {#if !goRight}
-                <span class="shrink-0 leading-none {isActive ? 'text-ink' : 'text-ink-faint'}">◀</span>
+              {#if isActive && !goRight}
+                <span class="shrink-0 leading-none text-ink">◀</span>
               {/if}
 
               <div class="relative flex flex-1 items-center">
@@ -128,8 +128,8 @@
                 </div>
               </div>
 
-              {#if goRight}
-                <span class="shrink-0 leading-none {isActive ? 'text-ink' : 'text-ink-faint'}">▶</span>
+              {#if isActive && goRight}
+                <span class="shrink-0 leading-none text-ink">▶</span>
               {/if}
             </div>
           {/if}
